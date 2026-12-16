@@ -10,10 +10,12 @@ public:
 	void BootElf(std::string);
 	void BootDiscImage(std::string);
 	void SelectEeFrequencyScale(uint32, uint32);
+	void SelectVu1Threaded(bool);
 
 private:
 	void ResetForBoot();
 
 	uint32 m_selectedEeScaleNumerator = 1;
 	uint32 m_selectedEeScaleDenominator = 1;
+	bool m_selectedVu1Threaded = true;
 };

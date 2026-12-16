@@ -19,8 +19,14 @@ void CPs2VmJs::SelectEeFrequencyScale(uint32 numerator, uint32 denominator)
 	SetEeFrequencyScale(numerator, denominator);
 }
 
+void CPs2VmJs::SelectVu1Threaded(bool threaded)
+{
+	m_selectedVu1Threaded = threaded;
+}
+
 void CPs2VmJs::ResetForBoot()
 {
+	m_ee->SetVu1Threaded(m_selectedVu1Threaded);
 	Reset();
 	SetEeFrequencyScale(m_selectedEeScaleNumerator, m_selectedEeScaleDenominator);
 }

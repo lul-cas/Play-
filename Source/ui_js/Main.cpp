@@ -156,6 +156,11 @@ void setEeFrequencyScale(uint32 numerator, uint32 denominator)
 	g_virtualMachine->SelectEeFrequencyScale(numerator, denominator);
 }
 
+void setVu1Threaded(bool threaded)
+{
+	g_virtualMachine->SelectVu1Threaded(threaded);
+}
+
 int getFrames()
 {
 	return CStatsManager::GetInstance().GetFrames();
@@ -187,6 +192,7 @@ EMSCRIPTEN_BINDINGS(Play)
 	function("saveState", &saveState);
 	function("loadState", &loadState);
 	function("setEeFrequencyScale", &setEeFrequencyScale);
+	function("setVu1Threaded", &setVu1Threaded);
 	function("getFrames", &getFrames);
 	function("clearStats", &clearStats);
 	function("requestCapture", &requestCapture);
