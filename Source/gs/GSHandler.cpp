@@ -59,6 +59,26 @@
 
 #define LOG_NAME ("gs")
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+EM_JS_DEPS(gshandler, "$callUserCallback,$getWasmTableEntry,$runtimeKeepalivePush,$runtimeKeepalivePop");
+typedef bool (*TaskStep)(void*);
+EM_JS(void, RepeatAsTasks, (TaskStep step, void* param), {
+	const { port1, port2 } = new MessageChannel();
+	port1.onmessage = () => callUserCallback(() => {
+		if (getWasmTableEntry(step)(param)) {
+			port2.postMessage(null);
+		} else {
+			port1.close();
+			runtimeKeepalivePop();
+		}
+	});
+	runtimeKeepalivePush();
+	port2.postMessage(null);
+});
+#endif
+
 CGSHandler::CGSHandler(bool gsThreaded)
     : m_gsThreaded(gsThreaded)
 {
@@ -2173,14 +2193,27 @@ void CGSHandler::WriteToDelayedRegister(uint32 address, uint32 value, DELAYED_RE
 
 void CGSHandler::ThreadProc()
 {
-	while(!m_threadDone)
+#ifdef __EMSCRIPTEN__
+	RepeatAsTasks([](void* param) { return static_cast<CGSHandler*>(param)->ProcessThreadFrame(); }, this);
+#else
+	while(ProcessThreadFrame())
+	{
+	}
+#endif
+}
+
+bool CGSHandler::ProcessThreadFrame()
+{
+	while(!m_threadDone && !m_flipped)
 	{
 		m_mailBox.WaitForCall();
-		while(m_mailBox.IsPending())
+		while(m_mailBox.IsPending() && !m_flipped)
 		{
 			m_mailBox.ReceiveCall();
 		}
 	}
+	m_flipped = false;
+	return !m_threadDone;
 }
 
 void CGSHandler::SendGSCall(const CMailBox::FunctionType& function, bool waitForCompletion, bool forceWaitForCompletion)
