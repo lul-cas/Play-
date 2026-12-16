@@ -61,12 +61,37 @@ void initVideo()
 	MAIN_THREAD_ASYNC_EM_ASM({ Module["onVmReady"](); });
 }
 
+EM_JS(void, startPresentation, (), {
+	const maxQueuedFrames = 8;
+	const maxExtraDelay = 40;
+	const context = document.getElementById("outputCanvas").getContext("bitmaprenderer");
+	const queue = [];
+	let average;
+	let delay;
+	const show = (now) => {
+		let next;
+		while (queue.length && queue[0].time + delay <= now) {
+			if (next) next.bitmap.close();
+			next = queue.shift();
+		}
+		if (next) context.transferFromImageBitmap(next.bitmap);
+		if (queue.length) requestAnimationFrame(show);
+	};
+	Module["presentFrame"] = (bitmap, time) => {
+		const lateness = performance.now() - time;
+		average = average ?? lateness;
+		delay = delay ?? lateness;
+		average += (lateness - average) * 0.05;
+		delay = Math.min(average + maxExtraDelay, Math.max(lateness, delay - 0.05));
+		if (queue.length === maxQueuedFrames) queue.shift().bitmap.close();
+		queue.push({ bitmap, time });
+		if (queue.length === 1) requestAnimationFrame(show);
+	};
+});
+
 extern "C" void initVm()
 {
-	EM_ASM({
-		const context = document.getElementById("outputCanvas").getContext("bitmaprenderer");
-		Module["presentFrame"] = (bitmap) => context.transferFromImageBitmap(bitmap);
-	});
+	startPresentation();
 
 	CAppConfig::GetInstance().RegisterPreferenceInteger(PREF_AUDIO_SPUBLOCKCOUNT, SPU_BLOCK_COUNT);
 	g_virtualMachine = new CPs2VmJs();
@@ -159,6 +184,11 @@ void setEeFrequencyScale(uint32 numerator, uint32 denominator)
 	g_virtualMachine->SelectEeFrequencyScale(numerator, denominator);
 }
 
+void setMinDrawInterval(uint32 vblankCount)
+{
+	g_virtualMachine->SelectMinDrawInterval(vblankCount);
+}
+
 void setVu1Threaded(bool threaded)
 {
 	g_virtualMachine->SelectVu1Threaded(threaded);
@@ -220,6 +250,7 @@ EMSCRIPTEN_BINDINGS(Play)
 	function("saveState", &saveState);
 	function("loadState", &loadState);
 	function("setEeFrequencyScale", &setEeFrequencyScale);
+	function("setMinDrawInterval", &setMinDrawInterval);
 	function("setVu1Threaded", &setVu1Threaded);
 	function("loadBlocks", &loadBlocks);
 	function("takeNewBlocks", &takeNewBlocks);

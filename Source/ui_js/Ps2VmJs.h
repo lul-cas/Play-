@@ -11,6 +11,7 @@ public:
 	void BootDiscImage(std::string);
 	void SelectEeFrequencyScale(uint32, uint32);
 	void SelectVu1Threaded(bool);
+	void SelectMinDrawInterval(uint32);
 
 private:
 	void ResetForBoot();

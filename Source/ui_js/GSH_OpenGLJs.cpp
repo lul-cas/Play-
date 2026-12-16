@@ -16,9 +16,9 @@ EM_JS(void, resizeThreadContext, (int width, int height), {
 	if (canvas.height !== height) canvas.height = height;
 });
 
-EM_JS(void, presentThreadContext, (), {
+EM_JS(void, presentThreadContext, (double time), {
 	const bitmap = GLctx.canvas.transferToImageBitmap();
-	postMessage({ cmd: "callHandler", handler: "presentFrame", args: [bitmap] }, [bitmap]);
+	postMessage({ cmd: "callHandler", handler: "presentFrame", args: [bitmap, time] }, [bitmap]);
 });
 
 CGSH_OpenGL::FactoryFunction CGSH_OpenGLJs::GetFactoryFunction()
@@ -41,11 +41,12 @@ void CGSH_OpenGLJs::ReleaseImpl()
 
 void CGSH_OpenGLJs::PresentBackbuffer()
 {
-	presentThreadContext();
+	presentThreadContext(std::chrono::duration<double, std::milli>(m_presentTime.time_since_epoch()).count());
 }
 
 void CGSH_OpenGLJs::FlipImpl(const DISPLAY_INFO& displayInfo)
 {
+	m_presentTime = displayInfo.presentTime;
 	resizeThreadContext(m_presentationParams.windowWidth, m_presentationParams.windowHeight);
 
 	std::unique_lock<std::mutex> capturesLock(m_capturesMutex);

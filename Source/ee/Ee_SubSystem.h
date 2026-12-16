@@ -46,6 +46,7 @@ namespace Ee
 		void SetVu1Threaded(bool);
 		void CallVu1(const CVu1Thread::FunctionType&);
 
+		void SetMinDrawInterval(uint32);
 		void SetFrameEndTime(const CVu1Thread::TimePoint&);
 		void WaitVu1UntilFrameEnd();
 		void PresentFrame();
@@ -136,6 +137,8 @@ namespace Ee
 		uint32 m_queuedFrameIndex = 0;
 		CVu1Thread::TimePoint m_frameEndTime;
 		uint32 m_gsCsrReadCount = 0;
+		uint32 m_minDrawInterval = 0;
+		uint32 m_vblanksSinceDraw = 0;
 
 		StatusRegisterCheckerMap m_statusRegisterCheckers;
 		bool m_isIdle = false;

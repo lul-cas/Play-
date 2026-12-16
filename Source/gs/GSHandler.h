@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <thread>
 #include <vector>
 #include <functional>
@@ -181,6 +182,7 @@ public:
 
 		uint32 width = 0;
 		uint32 height = 0;
+		std::chrono::high_resolution_clock::time_point presentTime;
 	};
 
 	enum FLIP_FLAGS

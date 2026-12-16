@@ -26,6 +26,7 @@ protected:
 
 private:
 	uint32 m_presentCount = 0;
+	std::chrono::high_resolution_clock::time_point m_presentTime;
 	std::mutex m_capturesMutex;
 	std::map<uint32, std::vector<uint8>> m_captures;
 };

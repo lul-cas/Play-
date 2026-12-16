@@ -24,6 +24,11 @@ void CPs2VmJs::SelectVu1Threaded(bool threaded)
 	m_selectedVu1Threaded = threaded;
 }
 
+void CPs2VmJs::SelectMinDrawInterval(uint32 vblankCount)
+{
+	m_ee->SetMinDrawInterval(vblankCount);
+}
+
 void CPs2VmJs::ResetForBoot()
 {
 	m_ee->SetVu1Threaded(m_selectedVu1Threaded);

@@ -251,19 +251,18 @@ void CVif::SetRegister(uint32 address, uint32 value)
 #endif
 }
 
-void CVif::CountTicks(uint32 ticks)
+bool CVif::CountTicks(uint32 ticks)
 {
 	int32 currentTicks = m_interruptDelayTicks;
 	int32 remainingTicks = 0;
 	do
 	{
-		if(currentTicks == 0) return;
+		if(currentTicks == 0) return false;
 		remainingTicks = std::max<int32>(currentTicks - static_cast<int32>(ticks), 0);
 	} while(!m_interruptDelayTicks.compare_exchange_weak(currentTicks, remainingTicks));
-	if(remainingTicks == 0)
-	{
-		m_intc.AssertLine(CINTC::INTC_LINE_VIF0 + m_number);
-	}
+	if(remainingTicks != 0) return false;
+	m_intc.AssertLine(CINTC::INTC_LINE_VIF0 + m_number);
+	return true;
 }
 
 void CVif::SaveState(Framework::CZipArchiveWriter& archive)

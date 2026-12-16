@@ -236,6 +236,11 @@ void CSubSystem::FlushVu1()
 	m_vu1Thread->Flush();
 }
 
+void CSubSystem::SetMinDrawInterval(uint32 vblankCount)
+{
+	m_minDrawInterval = vblankCount;
+}
+
 void CSubSystem::SetFrameEndTime(const CVu1Thread::TimePoint& frameEndTime)
 {
 	m_frameEndTime = frameEndTime;
@@ -250,7 +255,9 @@ void CSubSystem::WaitVu1UntilFrameEnd()
 void CSubSystem::PresentFrame()
 {
 	WaitVu1UntilFrameEnd();
-	auto present = [gs = m_gs, displayInfo = m_gs->GetCurrentDisplayInfo()]() {
+	auto displayInfo = m_gs->GetCurrentDisplayInfo();
+	displayInfo.presentTime = m_frameEndTime;
+	auto present = [gs = m_gs, displayInfo]() {
 		gs->Finish();
 		gs->Flip(displayInfo, 0);
 	};
@@ -439,7 +446,10 @@ void CSubSystem::CountTicks(int ticks)
 	m_gif.CountTicks(ticks);
 	m_ipu.CountTicks(ticks);
 	m_vpu0->GetVif().CountTicks(ticks);
-	m_vpu1->GetVif().CountTicks(ticks);
+	if((m_vblanksSinceDraw >= m_minDrawInterval) && m_vpu1->GetVif().CountTicks(ticks))
+	{
+		m_vblanksSinceDraw = 0;
+	}
 	ExecuteIpu();
 	if(!m_EE.m_State.nHasException)
 	{
@@ -469,6 +479,7 @@ void CSubSystem::CountTicks(int ticks)
 
 void CSubSystem::NotifyVBlankStart()
 {
+	m_vblanksSinceDraw++;
 	m_timer.NotifyVBlankStart();
 	m_intc.AssertLine(CINTC::INTC_LINE_VBLANK_START);
 	m_os->GetLibMc2().NotifyVBlankStart();
