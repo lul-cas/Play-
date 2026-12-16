@@ -239,17 +239,16 @@ void CPS2VM::ReloadFrameRateLimit()
 	bool limitFrameRate = CAppConfig::GetInstance().GetPreferenceBoolean(PREF_PS2_LIMIT_FRAMERATE);
 	m_frameLimiter.SetFrameRate(limitFrameRate ? vRefreshRate : 0);
 
-	//At 1x scale, IOP runs 8 times slower than EE
-	uint32 eeFreqScaled = PS2::EE_CLOCK_FREQ * m_eeFreqScaleNumerator / m_eeFreqScaleDenominator;
-	m_iopTickStep = (m_eeTickStep / 8) * m_eeFreqScaleDenominator / m_eeFreqScaleNumerator;
+	//IOP runs 8 times slower than EE
+	m_iopTickStep = m_eeTickStep / 8;
 
-	m_hblankTicksTotal = eeFreqScaled / hRefreshRate;
+	m_hblankTicksTotal = PS2::EE_CLOCK_FREQ / hRefreshRate;
 
-	uint32 frameTicks = eeFreqScaled / vRefreshRate;
+	uint32 frameTicks = PS2::EE_CLOCK_FREQ / vRefreshRate;
 	m_onScreenTicksTotal = frameTicks * 9 / 10;
 	m_vblankTicksTotal = frameTicks / 10;
 
-	m_spuUpdateTicksTotal = (static_cast<int64>(eeFreqScaled) << SPU_UPDATE_TICKS_PRECISION) / (static_cast<int64>(DST_SAMPLE_RATE));
+	m_spuUpdateTicksTotal = (static_cast<int64>(PS2::EE_CLOCK_FREQ) << SPU_UPDATE_TICKS_PRECISION) / (static_cast<int64>(DST_SAMPLE_RATE));
 	m_spuUpdateTicksTotal *= static_cast<int64>(SAMPLES_PER_UPDATE);
 }
 
@@ -721,7 +720,8 @@ void CPS2VM::UpdateEe()
 
 	while(m_eeExecutionTicks > 0)
 	{
-		int executed = m_ee->ExecuteCpu(m_singleStepEe ? 1 : m_eeExecutionTicks);
+		int quota = std::max<int>(1, m_eeExecutionTicks * m_eeFreqScaleNumerator / m_eeFreqScaleDenominator);
+		int executed = m_ee->ExecuteCpu(m_singleStepEe ? 1 : quota) * m_eeFreqScaleDenominator / m_eeFreqScaleNumerator;
 		if(m_ee->IsCpuIdle())
 		{
 			m_cpuUtilisation.eeIdleTicks += (m_eeExecutionTicks - executed);
