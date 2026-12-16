@@ -23,15 +23,12 @@ private:
 
 	enum
 	{
-		MAX_FRAMETIMES = 4,
+		MAX_LATE_FRAMES = 4,
 	};
-
-	std::chrono::microseconds m_frameTimes[MAX_FRAMETIMES];
-	uint32 m_frameTimeIndex = 0;
 
 	std::chrono::microseconds m_minFrameDuration = std::chrono::microseconds(0);
 	bool m_frameStarted = false;
-	TimePoint m_lastFrameTime;
+	TimePoint m_targetTime;
 
 #ifdef _WIN32
 	HANDLE m_timer = 0;
