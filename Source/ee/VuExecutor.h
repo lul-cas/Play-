@@ -10,7 +10,7 @@ public:
 	using BlockNoClampingSet = std::set<CachedBlockKey>;
 
 	CVuExecutor(CMIPS&, uint32);
-	virtual ~CVuExecutor() = default;
+	virtual ~CVuExecutor();
 
 	void SetBlockNoClamping(BlockNoClampingSet);
 
@@ -27,6 +27,9 @@ protected:
 
 	BasicBlockPtr BlockFactory(CMIPS&, uint32, uint32) override;
 	void PartitionFunction(uint32) override;
+
+	void ClearCachedBlocks();
+	BLOCK_CATEGORY GetCacheCategory() const;
 
 	static const BLOCK_COMPILE_HINTS g_blockCompileHints[];
 	CachedBlockMap m_cachedBlocks;

@@ -3,6 +3,10 @@
 #include "VUShared.h"
 #include "xxhash.h"
 
+#ifdef __EMSCRIPTEN__
+#include "../BlockCache.h"
+#endif
+
 // clang-format off
 const CVuExecutor::BLOCK_COMPILE_HINTS CVuExecutor::g_blockCompileHints[] =
 {
@@ -16,6 +20,11 @@ CVuExecutor::CVuExecutor(CMIPS& context, uint32 maxAddress)
 {
 }
 
+CVuExecutor::~CVuExecutor()
+{
+	ClearCachedBlocks();
+}
+
 void CVuExecutor::SetBlockNoClamping(BlockNoClampingSet blockNoClamping)
 {
 	m_blockNoClamping = std::move(blockNoClamping);
@@ -23,9 +32,22 @@ void CVuExecutor::SetBlockNoClamping(BlockNoClampingSet blockNoClamping)
 
 void CVuExecutor::Reset()
 {
-	m_cachedBlocks.clear();
+	ClearCachedBlocks();
 	m_blockNoClamping.clear();
 	CGenericMipsExecutor::Reset();
+}
+
+void CVuExecutor::ClearCachedBlocks()
+{
+	m_cachedBlocks.clear();
+#ifdef __EMSCRIPTEN__
+	CBlockCache::GetInstance().ResetDomain(GetCacheCategory());
+#endif
+}
+
+BLOCK_CATEGORY CVuExecutor::GetCacheCategory() const
+{
+	return static_cast<BLOCK_CATEGORY>(m_blockCategory | m_maxAddress);
 }
 
 BasicBlockPtr CVuExecutor::BlockFactory(CMIPS& context, uint32 begin, uint32 end)
@@ -46,6 +68,8 @@ BasicBlockPtr CVuExecutor::BlockFactory(CMIPS& context, uint32 begin, uint32 end
 
 	//Don't use the cached blocks of we have a breakpoint in our block range.
 	bool hasBreakpoint = m_context.HasBreakpointInRange(begin, end);
+	AOT_BLOCK_KEY cacheKey = {GetCacheCategory(), hash, blockSizeByte};
+	bool useBlockCache = !hasBreakpoint && (m_blockNoClamping.count(blockKey) == 0);
 	if(!hasBreakpoint)
 	{
 		auto beginBlockIterator = m_cachedBlocks.lower_bound(blockKey);
@@ -57,6 +81,15 @@ BasicBlockPtr CVuExecutor::BlockFactory(CMIPS& context, uint32 begin, uint32 end
 			if(basicBlock->GetBeginAddress() == begin && basicBlock->GetEndAddress() == end)
 			{
 				return basicBlock;
+			}
+		}
+		if(useBlockCache)
+		{
+			auto result = std::make_shared<CVuBasicBlock>(context, begin, end, m_blockCategory);
+			if(result->LoadCachedFunction(cacheKey))
+			{
+				m_cachedBlocks.insert(std::make_pair(blockKey, result));
+				return result;
 			}
 		}
 		//Check if we have a block that has the same contents but not the same range. Reuse the code of that block if that's the case.
@@ -85,6 +118,10 @@ BasicBlockPtr CVuExecutor::BlockFactory(CMIPS& context, uint32 begin, uint32 end
 	}
 
 	result->Compile();
+	if(useBlockCache)
+	{
+		result->StoreCachedFunction(cacheKey);
+	}
 	if(!hasBreakpoint)
 	{
 		m_cachedBlocks.insert(std::make_pair(blockKey, result));

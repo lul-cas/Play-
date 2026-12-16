@@ -11,7 +11,7 @@ CVuBasicBlock::CVuBasicBlock(CMIPS& context, uint32 begin, uint32 end, BLOCK_CAT
 
 bool CVuBasicBlock::IsLinkable() const
 {
-	return m_isLinkable;
+	return !IsConditionalBranch(m_context.m_pMemoryMap->GetInstruction(m_end - 4));
 }
 
 void CVuBasicBlock::CompileRange(CMipsJitter* jitter)
@@ -323,9 +323,6 @@ void CVuBasicBlock::CompileRange(CMipsJitter* jitter)
 		//Bxx $label2
 		if((address == (m_end - 4)) && IsConditionalBranch(opcodeLo))
 		{
-			//Disable block linking because targets will be wrong
-			m_isLinkable = false;
-
 			assert(address >= 8);
 			uint32 branchOpcodeAddr = address - 8;
 			assert(branchOpcodeAddr >= m_begin);
@@ -436,7 +433,7 @@ void CVuBasicBlock::CompileRange(CMipsJitter* jitter)
 	jitter->PushCst(integerTrailingDelayInfo.regIndex);
 	jitter->PullRel(offsetof(CMIPS, m_State.savedNextBlockIntRegIdx));
 
-	CompileEpilog(jitter, loopsOnItself && m_isLinkable);
+	CompileEpilog(jitter, loopsOnItself && IsLinkable());
 }
 
 bool CVuBasicBlock::IsConditionalBranch(uint32 opcodeLo)

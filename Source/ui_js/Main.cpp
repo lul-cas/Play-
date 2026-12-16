@@ -9,6 +9,7 @@
 #include "InputProviderEmscripten.h"
 #include "ui_shared/StatsManager.h"
 #include "DefaultAppConfig.h"
+#include "BlockCache.h"
 
 CPs2VmJs* g_virtualMachine = nullptr;
 CGSHandler::NewFrameEvent::Connection g_gsNewFrameConnection;
@@ -161,6 +162,21 @@ void setVu1Threaded(bool threaded)
 	g_virtualMachine->SelectVu1Threaded(threaded);
 }
 
+emscripten::val toUint8Array(const std::vector<uint8>& bytes)
+{
+	return emscripten::val::global("Uint8Array").new_(emscripten::typed_memory_view(bytes.size(), bytes.data()));
+}
+
+void loadBlocks(emscripten::val records)
+{
+	CBlockCache::GetInstance().Load(emscripten::convertJSArrayToNumberVector<uint8>(records));
+}
+
+emscripten::val takeNewBlocks()
+{
+	return toUint8Array(CBlockCache::GetInstance().TakeNewRecords());
+}
+
 int getFrames()
 {
 	return CStatsManager::GetInstance().GetFrames();
@@ -180,7 +196,7 @@ emscripten::val getCapture(int presentIndex)
 {
 	auto pixels = static_cast<CGSH_OpenGLJs*>(g_virtualMachine->GetGSHandler())->GetCapture(presentIndex);
 	if(pixels.empty()) return emscripten::val::null();
-	return emscripten::val::global("Uint8Array").new_(emscripten::typed_memory_view(pixels.size(), pixels.data()));
+	return toUint8Array(pixels);
 }
 
 EMSCRIPTEN_BINDINGS(Play)
@@ -193,6 +209,8 @@ EMSCRIPTEN_BINDINGS(Play)
 	function("loadState", &loadState);
 	function("setEeFrequencyScale", &setEeFrequencyScale);
 	function("setVu1Threaded", &setVu1Threaded);
+	function("loadBlocks", &loadBlocks);
+	function("takeNewBlocks", &takeNewBlocks);
 	function("getFrames", &getFrames);
 	function("clearStats", &clearStats);
 	function("requestCapture", &requestCapture);

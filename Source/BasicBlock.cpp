@@ -17,6 +17,10 @@
 
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include "BlockCache.h"
+#endif
+
 #ifdef VTUNE_ENABLED
 #include <jitprofiling.h>
 #include "string_format.h"
@@ -447,6 +451,14 @@ void CBasicBlock::UnlinkBlock(LINK_SLOT linkSlot)
 	assert(m_linkBlock[linkSlot] != nullptr);
 	m_linkBlock[linkSlot] = nullptr;
 #endif
+	ResetLink(linkSlot);
+#endif //!AOT_ENABLED && !BLOCK_TRACE
+}
+
+void CBasicBlock::ResetLink(LINK_SLOT linkSlot)
+{
+#if !defined(AOT_ENABLED) && !defined(BLOCK_TRACE)
+	if(!HasLinkSlot(linkSlot)) return;
 	auto patchValue = (linkSlot == LINK_SLOT_NEXT) ? reinterpret_cast<uintptr_t>(&NextBlockTrampoline) : reinterpret_cast<uintptr_t>(&BranchBlockTrampoline);
 	auto code = reinterpret_cast<uint8*>(m_function.GetPatchBase());
 	m_function.BeginModify();
@@ -499,6 +511,25 @@ void CBasicBlock::CopyFunctionFrom(const std::shared_ptr<CBasicBlock>& other)
 	}
 #else
 	m_function = basicBlock->m_function;
+#endif
+}
+
+bool CBasicBlock::LoadCachedFunction(const AOT_BLOCK_KEY& key)
+{
+#ifdef __EMSCRIPTEN__
+	if(!CBlockCache::GetInstance().Fetch(key, m_function, m_linkBlockTrampolineOffset)) return false;
+	ResetLink(LINK_SLOT_NEXT);
+	ResetLink(LINK_SLOT_BRANCH);
+	return true;
+#else
+	return false;
+#endif
+}
+
+void CBasicBlock::StoreCachedFunction(const AOT_BLOCK_KEY& key) const
+{
+#ifdef __EMSCRIPTEN__
+	CBlockCache::GetInstance().Store(key, m_function, m_linkBlockTrampolineOffset);
 #endif
 }
 

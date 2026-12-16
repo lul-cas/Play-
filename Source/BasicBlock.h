@@ -111,6 +111,8 @@ public:
 #endif
 
 	void CopyFunctionFrom(const std::shared_ptr<CBasicBlock>& basicBlock);
+	bool LoadCachedFunction(const AOT_BLOCK_KEY&);
+	void StoreCachedFunction(const AOT_BLOCK_KEY&) const;
 
 protected:
 	uint32 m_begin;
@@ -124,6 +126,7 @@ protected:
 	virtual void CompileEpilog(CMipsJitter*, bool);
 
 private:
+	void ResetLink(LINK_SLOT);
 	void HandleExternalFunctionReference(uintptr_t, uint32, Jitter::CCodeGen::SYMBOL_REF_TYPE);
 
 #ifdef DEBUGGER_INCLUDED

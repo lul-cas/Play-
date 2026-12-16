@@ -5,6 +5,10 @@
 #include "MA_EE.h"
 #include "xxhash.h"
 
+#ifdef __EMSCRIPTEN__
+#include "../BlockCache.h"
+#endif
+
 #if defined(__unix__) || defined(__ANDROID__) || defined(__APPLE__)
 #include <sys/mman.h>
 #endif
@@ -134,6 +138,9 @@ void CEeExecutor::Reset()
 {
 	SetMemoryProtected(m_ram, PS2::EE_RAM_SIZE, false);
 	m_cachedBlocks.clear();
+#ifdef __EMSCRIPTEN__
+	CBlockCache::GetInstance().ResetDomain(m_blockCategory);
+#endif
 	m_blockFpRoundingModes.clear();
 	m_idleLoopBlocks.clear();
 	CGenericMipsExecutor::Reset();
@@ -243,13 +250,22 @@ BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end
 				return basicBlock;
 			}
 		}
-		if(beginBlockIterator != endBlockIterator)
+		auto result = std::make_shared<CEeBasicBlock>(context, start, end, m_blockCategory);
+		AOT_BLOCK_KEY cacheKey = {m_blockCategory, hash, blockSize};
+		if(!result->LoadCachedFunction(cacheKey))
 		{
-			auto result = std::make_shared<CEeBasicBlock>(context, start, end, m_blockCategory);
-			result->CopyFunctionFrom(beginBlockIterator->second);
-			m_cachedBlocks.insert(std::make_pair(blockKey, result));
-			return result;
+			if(beginBlockIterator != endBlockIterator)
+			{
+				result->CopyFunctionFrom(beginBlockIterator->second);
+			}
+			else
+			{
+				result->Compile();
+				result->StoreCachedFunction(cacheKey);
+			}
 		}
+		m_cachedBlocks.insert(std::make_pair(blockKey, result));
+		return result;
 	}
 
 	auto result = std::make_shared<CEeBasicBlock>(context, start, end, m_blockCategory);
@@ -267,10 +283,6 @@ BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end
 	}
 
 	result->Compile();
-	if(isCacheableBlock)
-	{
-		m_cachedBlocks.insert(std::make_pair(blockKey, result));
-	}
 	return result;
 }
 
