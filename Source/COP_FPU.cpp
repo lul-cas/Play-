@@ -360,6 +360,7 @@ void CCOP_FPU::NEG_S()
 void CCOP_FPU::TRUNC_W_S()
 {
 	m_codeGen->FP_PushRel32(offsetof(CMIPS, m_State.nCOP1[m_fs]));
+	m_codeGen->FP_ClampS();
 	m_codeGen->FP_ToInt32TruncateS();
 	m_codeGen->FP_PullRel32(offsetof(CMIPS, m_State.nCOP1[m_fd]));
 }
@@ -483,6 +484,7 @@ void CCOP_FPU::CVT_W_S()
 	//Load the rounding mode from FCSR?
 	//PS2 only supports truncate rounding mode
 	m_codeGen->FP_PushRel32(offsetof(CMIPS, m_State.nCOP1[m_fs]));
+	m_codeGen->FP_ClampS();
 	m_codeGen->FP_ToInt32TruncateS();
 	m_codeGen->FP_PullRel32(offsetof(CMIPS, m_State.nCOP1[m_fd]));
 }

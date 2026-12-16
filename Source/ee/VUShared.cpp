@@ -830,6 +830,7 @@ void VUShared::CLIP(CMipsJitter* codeGen, uint8 nFs, uint8 nFt, uint32 relativeP
 	else
 	{
 		codeGen->MD_PushRel(offsetof(CMIPS, m_State.nCOP2[nFs]));
+		codeGen->MD_ClampS();
 
 		//Upper bound
 		if(nFt == 0)
@@ -840,6 +841,7 @@ void VUShared::CLIP(CMipsJitter* codeGen, uint8 nFs, uint8 nFt, uint32 relativeP
 		{
 			PushBcElement(codeGen, offsetof(CMIPS, m_State.nCOP2[nFt].nV[3]));
 			codeGen->MD_AbsS();
+			codeGen->MD_ClampS();
 		}
 
 		//Lower bound
@@ -851,6 +853,7 @@ void VUShared::CLIP(CMipsJitter* codeGen, uint8 nFs, uint8 nFt, uint32 relativeP
 		{
 			PushBcElement(codeGen, offsetof(CMIPS, m_State.nCOP2[nFt].nV[3]));
 			codeGen->MD_AbsS();
+			codeGen->MD_ClampS();
 			codeGen->MD_NegS();
 		}
 
@@ -898,6 +901,7 @@ void VUShared::FTOI0(CMipsJitter* codeGen, uint8 nDest, uint8 nFt, uint8 nFs)
 	if(nFt == 0) return;
 
 	codeGen->MD_PushRel(offsetof(CMIPS, m_State.nCOP2[nFs]));
+	codeGen->MD_ClampS();
 	codeGen->MD_ToInt32TruncateS();
 	PullVector(codeGen, nDest, offsetof(CMIPS, m_State.nCOP2[nFt]));
 }
@@ -909,6 +913,7 @@ void VUShared::FTOI4(CMipsJitter* codeGen, uint8 nDest, uint8 nFt, uint8 nFs)
 	codeGen->MD_PushRel(offsetof(CMIPS, m_State.nCOP2[nFs]));
 	codeGen->MD_PushCstExpandS(16.0f);
 	codeGen->MD_MulS();
+	codeGen->MD_ClampS();
 	codeGen->MD_ToInt32TruncateS();
 	PullVector(codeGen, nDest, offsetof(CMIPS, m_State.nCOP2[nFt]));
 }
@@ -920,6 +925,7 @@ void VUShared::FTOI12(CMipsJitter* codeGen, uint8 nDest, uint8 nFt, uint8 nFs)
 	codeGen->MD_PushRel(offsetof(CMIPS, m_State.nCOP2[nFs]));
 	codeGen->MD_PushCstExpandS(4096.0f);
 	codeGen->MD_MulS();
+	codeGen->MD_ClampS();
 	codeGen->MD_ToInt32TruncateS();
 	PullVector(codeGen, nDest, offsetof(CMIPS, m_State.nCOP2[nFt]));
 }
@@ -931,6 +937,7 @@ void VUShared::FTOI15(CMipsJitter* codeGen, uint8 nDest, uint8 nFt, uint8 nFs)
 	codeGen->MD_PushRel(offsetof(CMIPS, m_State.nCOP2[nFs]));
 	codeGen->MD_PushCstExpandS(32768.0f);
 	codeGen->MD_MulS();
+	codeGen->MD_ClampS();
 	codeGen->MD_ToInt32TruncateS();
 	PullVector(codeGen, nDest, offsetof(CMIPS, m_State.nCOP2[nFt]));
 }

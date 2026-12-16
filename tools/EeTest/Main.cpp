@@ -1,6 +1,7 @@
 #include <cstdio>
 #include <functional>
 #include <memory>
+#include "FloatToIntTest.h"
 #include "UnalignedAccessTest.h"
 #ifdef __EMSCRIPTEN__
 #include "ui_js/WasmFunctions.h"
@@ -17,6 +18,7 @@ struct TEST_INFO
 // clang-format off
 static const TEST_INFO s_tests[] =
 {
+	{ "FloatToInt", []() { return std::make_unique<CFloatToIntTest>(); } },
 	{ "UnalignedAccess", []() { return std::make_unique<CUnalignedAccessTest>(); } },
 };
 // clang-format on

@@ -7,6 +7,7 @@ CTestVm::CTestVm()
     , m_executor(m_cpu, RAM_SIZE, BLOCK_CATEGORY_PS2_EE)
     , m_ram(reinterpret_cast<uint8*>(framework_aligned_alloc(RAM_SIZE, 0x1000)))
     , m_unmappedRam(reinterpret_cast<uint8*>(framework_aligned_alloc(UNMAPPED_SIZE, 0x1000)))
+    , m_copFpu(MIPS_REGSIZE_64)
 {
 	m_cpu.m_pMemoryMap->InsertReadMap(0, RAM_SIZE - 1, m_ram, 0x00);
 	m_cpu.m_pMemoryMap->InsertReadMap(UNMAPPED_ADDRESS, UNMAPPED_ADDRESS + UNMAPPED_SIZE - 1, m_unmappedRam, 0x01);
@@ -19,6 +20,7 @@ CTestVm::CTestVm()
 	m_cpu.MapPages(0, RAM_SIZE, m_ram);
 
 	m_cpu.m_pArch = &m_maEe;
+	m_cpu.m_pCOP[1] = &m_copFpu;
 	m_cpu.m_pAddrTranslator = CMIPS::TranslateAddress64;
 }
 

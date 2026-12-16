@@ -15,6 +15,7 @@
 #include "IntBranchDelayTest.h"
 #include "IntBranchDelayTest2.h"
 #include "IntBranchDelayTest3.h"
+#include "LargeValuesTest.h"
 #include "MinMaxTest.h"
 #include "MinMaxFlagsTest.h"
 #include "StallTest.h"
@@ -45,6 +46,7 @@ static const TestFactoryFunction s_factories[] =
 	[]() { return new CIntBranchDelayTest(); },
 	[]() { return new CIntBranchDelayTest2(); },
 	[]() { return new CIntBranchDelayTest3(); },
+	[]() { return new CLargeValuesTest(); },
 	[]() { return new CMinMaxTest(); },
 	[]() { return new CMinMaxFlagsTest(); },
 	[]() { return new CStallTest(); },

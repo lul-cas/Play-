@@ -28,6 +28,7 @@ add_executable(VuTest
 	IntBranchDelayTest.cpp
 	IntBranchDelayTest2.cpp
 	IntBranchDelayTest3.cpp
+	LargeValuesTest.cpp
 	Main.cpp
 	MinMaxFlagsTest.cpp
 	MinMaxTest.cpp
@@ -53,6 +54,7 @@ add_executable(VuTest
 	IntBranchDelayTest.h
 	IntBranchDelayTest2.h
 	IntBranchDelayTest3.h
+	LargeValuesTest.h
 	MinMaxFlagsTest.h
 	MinMaxTest.h
 	StallTest.h

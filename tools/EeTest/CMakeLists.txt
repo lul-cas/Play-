@@ -16,10 +16,12 @@ if (NOT TARGET PlayCore)
 endif()
 
 add_executable(EeTest
+	FloatToIntTest.cpp
 	Main.cpp
 	TestVm.cpp
 	UnalignedAccessTest.cpp
 
+	FloatToIntTest.h
 	Test.h
 	TestVm.h
 	UnalignedAccessTest.h

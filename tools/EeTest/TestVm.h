@@ -2,6 +2,7 @@
 
 #include <vector>
 #include "AlignedAlloc.h"
+#include "COP_FPU.h"
 #include "GenericMipsExecutor.h"
 #include "MIPS.h"
 #include "ee/MA_EE.h"
@@ -42,4 +43,5 @@ private:
 	uint8* m_ram = nullptr;
 	uint8* m_unmappedRam = nullptr;
 	CMA_EE m_maEe;
+	CCOP_FPU m_copFpu;
 };
