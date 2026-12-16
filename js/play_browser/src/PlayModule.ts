@@ -16,5 +16,8 @@ export let initPlayModule = async function() {
     PlayModule = await Play(module_overrides);
     PlayModule.FS.mkdir("/work");
     PlayModule.discImageDevice = new DiscImageDevice(PlayModule);
-    PlayModule.ccall("initVm", "", [], []);
+    await new Promise<void>((resolve) => {
+        PlayModule.onVmReady = resolve;
+        PlayModule.ccall("initVm", "", [], []);
+    });
 };

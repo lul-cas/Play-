@@ -85,17 +85,17 @@ BINDINGTARGET CInputProviderEmscripten::MakeBindingTarget(const EM_UTF8* code)
 		keyCode = INPUT_KEY_X;
 	else if(!strcmp(code, "KeyZ"))
 		keyCode = INPUT_KEY_Z;
-	else if(!strcmp(code, "Key0"))
+	else if(!strcmp(code, "Digit0"))
 		keyCode = INPUT_KEY_0;
-	else if(!strcmp(code, "Key1"))
+	else if(!strcmp(code, "Digit1"))
 		keyCode = INPUT_KEY_1;
-	else if(!strcmp(code, "Key2"))
+	else if(!strcmp(code, "Digit2"))
 		keyCode = INPUT_KEY_2;
-	else if(!strcmp(code, "Key3"))
+	else if(!strcmp(code, "Digit3"))
 		keyCode = INPUT_KEY_3;
-	else if(!strcmp(code, "Key8"))
+	else if(!strcmp(code, "Digit8"))
 		keyCode = INPUT_KEY_8;
-	else if(!strcmp(code, "Key9"))
+	else if(!strcmp(code, "Digit9"))
 		keyCode = INPUT_KEY_9;
 	else
 		keyCode = code[0];
