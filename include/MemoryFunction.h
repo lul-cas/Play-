@@ -47,6 +47,7 @@ public:
 
 	MODULE GetModule() const;
 	static std::vector<CMemoryFunction> CreateInstances(const std::vector<MODULE>&);
+	static void Optimize(const std::vector<MODULE>&);
 #endif
 
 private:

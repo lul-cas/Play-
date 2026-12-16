@@ -76,6 +76,36 @@ EM_JS(void, WasmReplaceFunctions, (const void* code, size_t size),
 		}
 	});
 });
+EM_JS(void, WasmCreateFunctions, (const void* code, size_t size, uint32* links, int tableBase),
+{
+	let module = new WebAssembly.Module(HEAPU8.subarray(code, code + size));
+	new WebAssembly.Instance(module, {
+		env: {
+			memory: wasmMemory,
+			fctTable : wasmTable,
+			links : links,
+			tableBase : tableBase
+		}
+	});
+});
+EM_JS(void, WasmOptimizeFunctions, (const void* code, size_t size, int count),
+{
+	let module = new WebAssembly.Module(HEAPU8.subarray(code, code + size));
+	let table = new WebAssembly.Table({element : "anyfunc", initial : count});
+	new WebAssembly.Instance(module, {
+		env: {
+			memory: wasmMemory,
+			fctTable : table,
+			links : 0,
+			tableBase : 0
+		}
+	});
+	for(let i = 0; i < count; i++)
+	{
+		table.get(i)(0);
+	}
+	(Module["optimizedModules"] ??= []).push(module);
+});
 EM_JS(void, WasmDeleteFunction, (int fctId),
 {
 	removeFunction(fctId);
@@ -85,8 +115,9 @@ struct CMemoryFunction::WASM_FUNCTION
 {
 	WASM_FUNCTION(const void* code, size_t size)
 	    : module(reinterpret_cast<const uint8*>(code), reinterpret_cast<const uint8*>(code) + size)
+	    , links(new uint32[MAX_DYNAMIC_JUMPS]())
 	{
-		id = WasmCreateFunction(module.data(), module.size(), links);
+		id = WasmCreateFunction(module.data(), module.size(), links.get());
 		pendingFunctions.push_back(this);
 		if(pendingFunctions.size() == MERGE_THRESHOLD)
 		{
@@ -94,8 +125,9 @@ struct CMemoryFunction::WASM_FUNCTION
 		}
 	}
 
-	WASM_FUNCTION(const MODULE& module, int32 id)
+	WASM_FUNCTION(const MODULE& module, std::shared_ptr<uint32[]> links, int32 id)
 	    : module(module.data, module.data + module.size)
+	    , links(std::move(links))
 	    , id(id)
 	{
 	}
@@ -119,7 +151,7 @@ struct CMemoryFunction::WASM_FUNCTION
 			mergedFunction.module = function->module.data();
 			mergedFunction.moduleSize = function->module.size();
 			mergedFunction.tableIndex = function->id;
-			mergedFunction.linksAddress = reinterpret_cast<uint32>(function->links);
+			mergedFunction.linksAddress = reinterpret_cast<uint32>(function->links.get());
 			mergedFunctions.push_back(mergedFunction);
 		}
 
@@ -130,11 +162,20 @@ struct CMemoryFunction::WASM_FUNCTION
 		WasmReplaceFunctions(stream.GetBuffer(), stream.GetSize());
 	}
 
+	static Framework::CMemStream CreateShareableModule(const std::vector<MODULE>& modules)
+	{
+		Framework::CMemStream stream;
+		CWasmModuleBuilder moduleBuilder;
+		Jitter::CWasmFunctionRegistry::AddSignatures(moduleBuilder);
+		moduleBuilder.WriteShareableModule(stream, modules);
+		return stream;
+	}
+
 	static constexpr size_t MERGE_THRESHOLD = 64;
 	static thread_local std::vector<WASM_FUNCTION*> pendingFunctions;
 
 	std::vector<uint8> module;
-	uint32 links[MAX_DYNAMIC_JUMPS] = {};
+	std::shared_ptr<uint32[]> links;
 	int32 id = 0;
 };
 
@@ -273,7 +314,7 @@ void* CMemoryFunction::GetCode() const
 void* CMemoryFunction::GetPatchBase() const
 {
 #if defined(MEMFUNC_USE_WASM)
-	return m_wasmFunction->links;
+	return m_wasmFunction->links.get();
 #else
 	return m_code;
 #endif
@@ -324,18 +365,24 @@ CMemoryFunction::MODULE CMemoryFunction::GetModule() const
 std::vector<CMemoryFunction> CMemoryFunction::CreateInstances(const std::vector<MODULE>& modules)
 {
 	int32 id = WasmReserveFunctions(static_cast<int>(modules.size()));
+	std::shared_ptr<uint32[]> links(new uint32[modules.size() * MAX_DYNAMIC_JUMPS]());
 	std::vector<CMemoryFunction> instances(modules.size());
-	std::vector<WASM_FUNCTION*> functions;
 	for(size_t i = 0; i < modules.size(); i++)
 	{
 		auto& instance = instances[i];
-		instance.m_wasmFunction = std::make_unique<WASM_FUNCTION>(modules[i], id + static_cast<int32>(i));
+		instance.m_wasmFunction = std::make_unique<WASM_FUNCTION>(modules[i], std::shared_ptr<uint32[]>(links, links.get() + i * MAX_DYNAMIC_JUMPS), id + static_cast<int32>(i));
 		instance.m_code = reinterpret_cast<void*>(instance.m_wasmFunction->id);
 		instance.m_size = modules[i].size;
-		functions.push_back(instance.m_wasmFunction.get());
 	}
-	WASM_FUNCTION::MergeFunctions(functions);
+	auto stream = WASM_FUNCTION::CreateShareableModule(modules);
+	WasmCreateFunctions(stream.GetBuffer(), stream.GetSize(), links.get(), id);
 	return instances;
+}
+
+void CMemoryFunction::Optimize(const std::vector<MODULE>& modules)
+{
+	auto stream = WASM_FUNCTION::CreateShareableModule(modules);
+	WasmOptimizeFunctions(stream.GetBuffer(), stream.GetSize(), static_cast<int>(modules.size()));
 }
 
 #endif
