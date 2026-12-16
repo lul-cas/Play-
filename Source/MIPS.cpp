@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include <algorithm>
 #include "MIPS.h"
 #include "COP_SCU.h"
 
@@ -34,6 +35,7 @@ CMIPS::CMIPS(MEMORYMAP_ENDIANNESS endianness, bool usePageTable)
 		{
 			m_pageLookup[i] = nullptr;
 		}
+		m_writePageLookup = m_pageLookup;
 	}
 
 	m_pCOP[0] = nullptr;
@@ -48,6 +50,10 @@ CMIPS::~CMIPS()
 {
 	delete m_pMemoryMap;
 	delete m_analysis;
+	if(m_writePageLookup != m_pageLookup)
+	{
+		delete[] m_writePageLookup;
+	}
 	delete[] m_pageLookup;
 }
 
@@ -158,5 +164,28 @@ void CMIPS::MapPages(uint32 vAddress, uint32 size, uint8* memory)
 	for(uint32 pageIndex = 0; pageIndex < (size / MIPS_PAGE_SIZE); pageIndex++)
 	{
 		m_pageLookup[pageBase + pageIndex] = memory + (MIPS_PAGE_SIZE * pageIndex);
+		m_writePageLookup[pageBase + pageIndex] = m_pageLookup[pageBase + pageIndex];
 	}
+}
+
+void CMIPS::EnablePageProtection()
+{
+	assert(m_writePageLookup == m_pageLookup);
+	const uint32 pageCount = 0x100000000ULL / MIPS_PAGE_SIZE;
+	m_writePageLookup = new void*[pageCount];
+	std::copy(m_pageLookup, m_pageLookup + pageCount, m_writePageLookup);
+}
+
+void CMIPS::SetPageProtected(uint32 vAddress, bool isProtected)
+{
+	assert(m_writePageLookup != m_pageLookup);
+	uint32 page = vAddress / MIPS_PAGE_SIZE;
+	m_writePageLookup[page] = isProtected ? nullptr : m_pageLookup[page];
+}
+
+bool CMIPS::IsPageProtected(uint32 vAddress) const
+{
+	if(m_writePageLookup == m_pageLookup) return false;
+	uint32 page = vAddress / MIPS_PAGE_SIZE;
+	return m_writePageLookup[page] != m_pageLookup[page];
 }

@@ -101,7 +101,7 @@ public:
 		CBasicBlock* currentBlock = nullptr;
 		if(executing)
 		{
-			currentBlock = FindBlockStartingAt(m_context.m_State.nPC);
+			currentBlock = FindBlockStartingAt(m_context.m_State.nPC & m_addressMask);
 			assert(!currentBlock->IsEmpty());
 		}
 		ClearActiveBlocksInRangeInternal(start, end, currentBlock);

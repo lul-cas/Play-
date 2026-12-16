@@ -2886,7 +2886,7 @@ void CPS2OS::sc_GetCop0()
 //64
 void CPS2OS::sc_FlushCache()
 {
-	FRAMEWORK_MAYBE_UNUSED uint32 operationType = m_ee.m_State.nGPR[SC_PARAM0].nV[0];
+	m_ee.m_executor->FlushInstructionCache();
 }
 
 //70

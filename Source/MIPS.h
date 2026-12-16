@@ -165,11 +165,15 @@ public:
 	bool GenerateException(uint32);
 
 	void MapPages(uint32, uint32, uint8*);
+	void EnablePageProtection();
+	void SetPageProtected(uint32, bool);
+	bool IsPageProtected(uint32) const;
 
 	MIPSSTATE m_State;
 
 	void* m_vuMem = nullptr;
 	void** m_pageLookup = nullptr;
+	void** m_writePageLookup = nullptr;
 
 	std::function<void(CMIPS*)> m_emptyBlockHandler;
 

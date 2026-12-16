@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include "MIPSInstructionFactory.h"
 #include "MIPS.h"
+#include "MemoryUtils.h"
 #include "offsetof_def.h"
 #include "BitManip.h"
 #include "COP_SCU.h"
@@ -137,9 +138,9 @@ void CMIPSInstructionFactory::ComputeMemAccessAddrNoXlat()
 	}
 }
 
-void CMIPSInstructionFactory::ComputeMemAccessRefIdx(uint32 accessSize)
+void CMIPSInstructionFactory::ComputeMemAccessRefIdx(uint32 accessSize, bool isWrite)
 {
-	ComputeMemAccessPageRef();
+	ComputeMemAccessPageRef(isWrite);
 
 	auto rs = static_cast<uint8>((m_nOpcode >> 21) & 0x001F);
 	auto immediate = static_cast<uint16>((m_nOpcode >> 0) & 0xFFFF);
@@ -151,18 +152,56 @@ void CMIPSInstructionFactory::ComputeMemAccessRefIdx(uint32 accessSize)
 	m_codeGen->And();
 }
 
-void CMIPSInstructionFactory::ComputeMemAccessPageRef()
+void CMIPSInstructionFactory::ComputeMemAccessPageRef(bool isWrite)
 {
 	auto rs = static_cast<uint8>((m_nOpcode >> 21) & 0x001F);
 	auto immediate = static_cast<int16>((m_nOpcode >> 0) & 0xFFFF);
 	constexpr int32 pageSizeShift = Framework::GetPowerOf2(MIPS_PAGE_SIZE);
-	m_codeGen->PushRelRef(offsetof(CMIPS, m_pageLookup));
+	m_codeGen->PushRelRef(isWrite ? offsetof(CMIPS, m_writePageLookup) : offsetof(CMIPS, m_pageLookup));
 
 	m_codeGen->PushRel(offsetof(CMIPS, m_State.nGPR[rs].nV[0]));
 	m_codeGen->PushCst(immediate);
 	m_codeGen->Add();
 	m_codeGen->Srl(pageSizeShift); //Divide by MIPS_PAGE_SIZE
 	m_codeGen->LoadRefFromRefIdx();
+}
+
+void CMIPSInstructionFactory::LoadQuadByWords(size_t offset)
+{
+	ComputeMemAccessAddrNoXlat();
+	m_codeGen->PushCst(~0x0F);
+	m_codeGen->And();
+
+	for(uint32 i = 0; i < 4; i++)
+	{
+		m_codeGen->PushCtx();
+		m_codeGen->PushIdx(1);
+		m_codeGen->PushCst(i * 4);
+		m_codeGen->Add();
+		m_codeGen->Call(reinterpret_cast<void*>(&MemoryUtils_GetWordProxy), 2, Jitter::CJitter::RETURN_VALUE_32);
+		m_codeGen->PullRel(offset + (i * 4));
+	}
+
+	m_codeGen->PullTop();
+}
+
+void CMIPSInstructionFactory::StoreQuadByWords(size_t offset)
+{
+	ComputeMemAccessAddrNoXlat();
+	m_codeGen->PushCst(~0x0F);
+	m_codeGen->And();
+
+	for(uint32 i = 0; i < 4; i++)
+	{
+		m_codeGen->PushCtx();
+		m_codeGen->PushRel(offset + (i * 4));
+		m_codeGen->PushIdx(2);
+		m_codeGen->PushCst(i * 4);
+		m_codeGen->Add();
+		m_codeGen->Call(reinterpret_cast<void*>(&MemoryUtils_SetWordProxy), 3, Jitter::CJitter::RETURN_VALUE_NONE);
+	}
+
+	m_codeGen->PullTop();
 }
 
 void CMIPSInstructionFactory::Branch(Jitter::CONDITION condition)

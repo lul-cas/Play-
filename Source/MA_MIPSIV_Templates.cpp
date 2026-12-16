@@ -137,12 +137,12 @@ void CMA_MIPSIV::Template_Store32Idx(const MemoryAccessIdxTraits& traits)
 
 	if(usePageLookup)
 	{
-		ComputeMemAccessPageRef();
+		ComputeMemAccessPageRef(true);
 
 		m_codeGen->PushCst(0);
 		m_codeGen->BeginIf(Jitter::CONDITION_NE);
 		{
-			ComputeMemAccessRefIdx(traits.elementSize);
+			ComputeMemAccessRefIdx(traits.elementSize, true);
 
 			m_codeGen->PushRel(offsetof(CMIPS, m_State.nGPR[m_nRT].nV[0]));
 			((m_codeGen)->*(traits.storeFunction))(1);
@@ -255,16 +255,16 @@ void CMA_MIPSIV::Template_StoreUnaligned64(bool isLeft, void* proxyFunction)
 {
 	if(!Ensure64BitRegs()) return;
 
-	ComputeMemAccessPageRef();
+	ComputeMemAccessPageRef(true);
 
 	m_codeGen->PushCst(0);
 	m_codeGen->BeginIf(Jitter::CONDITION_NE);
 	{
-		ComputeMemAccessRefIdx(8);
+		ComputeMemAccessRefIdx(8, true);
 		MergeUnaligned64(
 		    isLeft, !isLeft,
 		    [this]() {
-			    ComputeMemAccessRefIdx(8);
+			    ComputeMemAccessRefIdx(8, true);
 			    m_codeGen->Load64FromRefIdx(1);
 		    },
 		    [this]() { m_codeGen->PushRel64(offsetof(CMIPS, m_State.nGPR[m_nRT])); });

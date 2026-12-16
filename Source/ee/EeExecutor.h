@@ -37,6 +37,7 @@ public:
 
 	void Reset() override;
 	void ClearActiveBlocksInRange(uint32, uint32, bool) override;
+	void FlushInstructionCache() override;
 
 	BasicBlockPtr BlockFactory(CMIPS&, uint32, uint32) override;
 
@@ -50,6 +51,10 @@ private:
 
 	uint8* m_ram = nullptr;
 	size_t m_pageSize = 0;
+
+#ifdef __EMSCRIPTEN__
+	std::map<uint32, uint64> m_protectedPages;
+#endif
 
 	bool HandleAccessFault(intptr_t);
 	void SetMemoryProtected(void*, size_t, bool);

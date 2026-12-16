@@ -43,6 +43,9 @@ CEeExecutor::CEeExecutor(CMIPS& context, uint8* ram)
     , m_ram(ram)
 {
 	m_pageSize = framework_getpagesize();
+#ifdef __EMSCRIPTEN__
+	m_context.EnablePageProtection();
+#endif
 }
 
 void CEeExecutor::SetBlockFpRoundingModes(BlockFpRoundingModeMap blockFpRoundingModes)
@@ -141,6 +144,24 @@ void CEeExecutor::ClearActiveBlocksInRange(uint32 start, uint32 end, bool execut
 	uint32 rangeSize = end - start;
 	SetMemoryProtected(m_ram + start, rangeSize, false);
 	CGenericMipsExecutor::ClearActiveBlocksInRange(start, end, executing);
+}
+
+void CEeExecutor::FlushInstructionCache()
+{
+#ifdef __EMSCRIPTEN__
+	std::vector<uint32> modifiedPages;
+	for(const auto& [address, hash] : m_protectedPages)
+	{
+		if(XXH3_64bits(m_ram + address, MIPS_PAGE_SIZE) != hash)
+		{
+			modifiedPages.push_back(address);
+		}
+	}
+	for(uint32 address : modifiedPages)
+	{
+		ClearActiveBlocksInRange(address, address + MIPS_PAGE_SIZE, false);
+	}
+#endif
 }
 
 BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end)
@@ -258,7 +279,25 @@ void CEeExecutor::SetMemoryProtected(void* addr, size_t size, bool protect)
 	BOOL result = VirtualProtect(addr, size, protect ? PAGE_READONLY : PAGE_READWRITE, &oldProtect);
 	assert(result == TRUE);
 #elif defined(__EMSCRIPTEN__)
-	//Not supported on JavaScript/WebAssembly env
+	static const uint32 mirrors[] = {0x00000000, 0x20000000, 0x30000000, 0x80000000};
+	uint32 start = static_cast<uint32>(reinterpret_cast<uint8*>(addr) - m_ram);
+	uint32 end = start + size;
+	for(uint32 address = start & ~(MIPS_PAGE_SIZE - 1); address < end; address += MIPS_PAGE_SIZE)
+	{
+		if(protect == (m_protectedPages.count(address) != 0)) continue;
+		if(protect)
+		{
+			m_protectedPages.emplace(address, XXH3_64bits(m_ram + address, MIPS_PAGE_SIZE));
+		}
+		else
+		{
+			m_protectedPages.erase(address);
+		}
+		for(uint32 mirror : mirrors)
+		{
+			m_context.SetPageProtected(mirror + address, protect);
+		}
+	}
 #elif defined(__unix__) || defined(__ANDROID__) || defined(__APPLE__)
 	uintptr_t addrValue = reinterpret_cast<uintptr_t>(addr) & ~(m_pageSize - 1);
 	addr = reinterpret_cast<void*>(addrValue);

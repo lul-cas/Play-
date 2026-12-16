@@ -9,6 +9,7 @@ public:
 	virtual void Reset() = 0;
 	virtual int Execute(int) = 0;
 	virtual void ClearActiveBlocksInRange(uint32 start, uint32 end, bool executing) = 0;
+	virtual void FlushInstructionCache() {}
 
 #ifdef DEBUGGER_INCLUDED
 	virtual bool MustBreak() const = 0;

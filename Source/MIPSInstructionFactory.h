@@ -30,8 +30,10 @@ public:
 protected:
 	void ComputeMemAccessAddr();
 	void ComputeMemAccessAddrNoXlat();
-	void ComputeMemAccessRefIdx(uint32);
-	void ComputeMemAccessPageRef();
+	void ComputeMemAccessRefIdx(uint32, bool = false);
+	void ComputeMemAccessPageRef(bool = false);
+	void LoadQuadByWords(size_t);
+	void StoreQuadByWords(size_t);
 
 	void CheckTLBExceptions(bool);
 	void CheckTrap();

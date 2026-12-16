@@ -132,19 +132,7 @@ void CMA_EE::LQ()
 		}
 		else
 		{
-			ComputeMemAccessAddrNoXlat();
-
-			for(uint32 i = 0; i < 4; i++)
-			{
-				m_codeGen->PushCtx();
-				m_codeGen->PushIdx(1);
-				m_codeGen->PushCst(i * 4);
-				m_codeGen->Add();
-				m_codeGen->Call(reinterpret_cast<void*>(&MemoryUtils_GetWordProxy), 2, Jitter::CJitter::RETURN_VALUE_32);
-				m_codeGen->PullRel(offsetof(CMIPS, m_State.nGPR[m_nRT].nV[i]));
-			}
-
-			m_codeGen->PullTop();
+			LoadQuadByWords(offsetof(CMIPS, m_State.nGPR[m_nRT]));
 		}
 	}
 	m_codeGen->EndIf();
@@ -153,12 +141,12 @@ void CMA_EE::LQ()
 //1F
 void CMA_EE::SQ()
 {
-	ComputeMemAccessPageRef();
+	ComputeMemAccessPageRef(true);
 
 	m_codeGen->PushCst(0);
 	m_codeGen->BeginIf(Jitter::CONDITION_NE);
 	{
-		ComputeMemAccessRefIdx(0x10);
+		ComputeMemAccessRefIdx(0x10, true);
 
 		m_codeGen->MD_PushRel(offsetof(CMIPS, m_State.nGPR[m_nRT]));
 		m_codeGen->MD_StoreAtRefIdx(1);
@@ -178,19 +166,7 @@ void CMA_EE::SQ()
 		}
 		else
 		{
-			ComputeMemAccessAddrNoXlat();
-
-			for(uint32 i = 0; i < 4; i++)
-			{
-				m_codeGen->PushCtx();
-				m_codeGen->PushRel(offsetof(CMIPS, m_State.nGPR[m_nRT].nV[i]));
-				m_codeGen->PushIdx(2);
-				m_codeGen->PushCst(i * 4);
-				m_codeGen->Add();
-				m_codeGen->Call(reinterpret_cast<void*>(&MemoryUtils_SetWordProxy), 3, Jitter::CJitter::RETURN_VALUE_NONE);
-			}
-
-			m_codeGen->PullTop();
+			StoreQuadByWords(offsetof(CMIPS, m_State.nGPR[m_nRT]));
 		}
 	}
 	m_codeGen->EndIf();
