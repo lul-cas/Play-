@@ -33,7 +33,7 @@ endif()
 list(APPEND UI_JS_PROJECT_LIBS gsh_opengl)
 
 add_executable(Play
-	GlStateFilter.cpp
+	GlDrawQueue.cpp
 	GSH_OpenGLJs.cpp
 	GSH_OpenGLJs.h
 	InputProviderEmscripten.cpp

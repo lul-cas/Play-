@@ -1093,11 +1093,16 @@ bool CGSH_OpenGL::CanRegionRepeatClampModeSimplified(uint32 clampMin, uint32 cla
 	return false;
 }
 
+bool CGSH_OpenGL::IsAlphaTestAlwaysPassing(const TEST& test)
+{
+	return (test.nAlphaMethod == ALPHA_TEST_ALWAYS) || ((test.nAlphaMethod == ALPHA_TEST_GEQUAL) && (test.nAlphaRef == 0));
+}
+
 bool CGSH_OpenGL::RequiresAlphaTestDepthTest_DepthFetch(const TEST& test) const
 {
 	if(!m_hasFramebufferFetchDepthExtension) return false;
 	//If alpha test is not enabled, bail
-	if(!test.nAlphaEnabled) return false;
+	if(!test.nAlphaEnabled || IsAlphaTestAlwaysPassing(test)) return false;
 	//If depth test not enabled, bail
 	if(!test.nDepthEnabled) return false;
 	//If depth test doesn't need depth value to compare, bail
@@ -1180,7 +1185,7 @@ void CGSH_OpenGL::FillShaderCapsFromTest(SHADERCAPS& shaderCaps, const uint64& t
 	{
 		//Handle special way of turning off color or depth writes
 		//Proper write masks will be set at other places
-		if((test.nAlphaMethod == ALPHA_TEST_NEVER) && (test.nAlphaFail != ALPHA_TEST_FAIL_KEEP))
+		if(((test.nAlphaMethod == ALPHA_TEST_NEVER) && (test.nAlphaFail != ALPHA_TEST_FAIL_KEEP)) || IsAlphaTestAlwaysPassing(test))
 		{
 			shaderCaps.hasAlphaTest = 0;
 		}

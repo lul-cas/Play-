@@ -359,6 +359,7 @@ private:
 	void SetupFogColor(uint64);
 
 	static bool CanRegionRepeatClampModeSimplified(uint32, uint32);
+	static bool IsAlphaTestAlwaysPassing(const TEST&);
 	bool RequiresAlphaTestDepthTest_DepthFetch(const TEST&) const;
 	void FillShaderCapsFromTexture(SHADERCAPS&, const uint64&, const uint64&, const uint64&, const uint64&);
 	void FillShaderCapsFromTest(SHADERCAPS&, const uint64&);
