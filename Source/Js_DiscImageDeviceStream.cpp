@@ -1,4 +1,6 @@
 #include "Js_DiscImageDeviceStream.h"
+#include <algorithm>
+#include <cstring>
 #include <stdexcept>
 #include <cassert>
 #include <emscripten.h>
@@ -31,12 +33,36 @@ uint64 CJsDiscImageDeviceStream::Tell()
 
 uint64 CJsDiscImageDeviceStream::Read(void* buffer, uint64 size)
 {
-	if(size == 0) return 0;
+	auto output = reinterpret_cast<uint8*>(buffer);
+	uint64 end = m_position + size;
+	while(m_position != end)
+	{
+		uint64 blockOffset = m_position % BLOCK_SIZE;
+		uint64 copySize = std::min<uint64>(end - m_position, BLOCK_SIZE - blockOffset);
+		const auto& block = GetBlock(m_position / BLOCK_SIZE);
+		memcpy(output, block.data.data() + blockOffset, copySize);
+		output += copySize;
+		m_position += copySize;
+	}
+	return size;
+}
 
-	assert(size <= std::numeric_limits<uint32>::max());
+const CJsDiscImageDeviceStream::BLOCK& CJsDiscImageDeviceStream::GetBlock(uint64 index)
+{
+	auto& block = m_blocks[index % BLOCK_COUNT];
+	if(block.index != index)
+	{
+		block.data.resize(BLOCK_SIZE);
+		ReadDevice(block.data.data(), index * BLOCK_SIZE, BLOCK_SIZE);
+		block.index = index;
+	}
+	return block;
+}
 
-	uint32 positionLow = static_cast<uint32>(m_position);
-	uint32 positionHigh = static_cast<uint32>(m_position >> 32);
+void CJsDiscImageDeviceStream::ReadDevice(void* buffer, uint64 position, uint32 size)
+{
+	uint32 positionLow = static_cast<uint32>(position);
+	uint32 positionHigh = static_cast<uint32>(position >> 32);
 
 	MAIN_THREAD_EM_ASM({
 		let posLow = $1 >>> 0;
@@ -44,13 +70,11 @@ uint64 CJsDiscImageDeviceStream::Read(void* buffer, uint64 size)
 		let position = posLow + (posHigh * 4294967296);
 		Module.discImageDevice.read($0, position, $3);
 	},
-	                   buffer, positionLow, positionHigh, static_cast<uint32>(size));
+	                   buffer, positionLow, positionHigh, size);
 	while(!MAIN_THREAD_EM_ASM_INT({return Module.discImageDevice.isDone()}))
 	{
 		usleep(100);
 	}
-	m_position += size;
-	return size;
 }
 
 uint64 CJsDiscImageDeviceStream::Write(const void*, uint64)
