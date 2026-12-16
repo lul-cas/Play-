@@ -139,6 +139,18 @@ void clearStats()
 	CStatsManager::GetInstance().ClearStats();
 }
 
+void requestCapture(int presentIndex)
+{
+	static_cast<CGSH_OpenGLJs*>(g_virtualMachine->GetGSHandler())->RequestCapture(presentIndex);
+}
+
+emscripten::val getCapture(int presentIndex)
+{
+	auto pixels = static_cast<CGSH_OpenGLJs*>(g_virtualMachine->GetGSHandler())->GetCapture(presentIndex);
+	if(pixels.empty()) return emscripten::val::null();
+	return emscripten::val::global("Uint8Array").new_(emscripten::typed_memory_view(pixels.size(), pixels.data()));
+}
+
 EMSCRIPTEN_BINDINGS(Play)
 {
 	using namespace emscripten;
@@ -147,4 +159,6 @@ EMSCRIPTEN_BINDINGS(Play)
 	function("bootDiscImage", &bootDiscImage);
 	function("getFrames", &getFrames);
 	function("clearStats", &clearStats);
+	function("requestCapture", &requestCapture);
+	function("getCapture", &getCapture);
 }
