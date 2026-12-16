@@ -151,10 +151,6 @@ void CJitter::Compile()
 
 				//These don't need to be run more than once
 				ClampingElimination(basicBlock.statements);
-				if(m_codeGenSupportsCmpSelect)
-				{
-					MergeCmpSelectOps(basicBlock.statements);
-				}
 
 				auto versionedStatements = GenerateVersionedStatementList(basicBlock.statements);
 
@@ -190,6 +186,11 @@ void CJitter::Compile()
 	for(auto& basicBlock : m_basicBlocks)
 	{
 		m_currentBlock = &basicBlock;
+
+		if(m_codeGenSupportsCmpSelect)
+		{
+			MergeCmpSelectOps(basicBlock.statements);
+		}
 
 		CoalesceTemporaries(basicBlock);
 		RemoveSelfAssignments(basicBlock);
