@@ -53,7 +53,9 @@ static const TestFactoryFunction s_factories[] =
 	[]() { return new CStallTest4(); },
 	[]() { return new CStallTest5(); },
 	[]() { return new CStallTest6(); },
+#ifndef __EMSCRIPTEN__
 	[]() { return new CTriAceTest(); },
+#endif
 };
 // clang-format on
 
