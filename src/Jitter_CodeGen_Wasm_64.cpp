@@ -41,11 +41,10 @@ void CCodeGen_Wasm::Emit_Shift64_MemAnyAny(const STATEMENT& statement)
 
 void CCodeGen_Wasm::PushRelative64(CSymbol* symbol)
 {
-	PushRelativeAddress(symbol);
+	PushContext();
 
 	m_functionStream.Write8(Wasm::INST_I64_LOAD);
-	m_functionStream.Write8(0x03);
-	m_functionStream.Write8(0x00);
+	WriteRelativeMemArg(symbol, 0x03);
 }
 
 void CCodeGen_Wasm::PushTemporary64(CSymbol* symbol)

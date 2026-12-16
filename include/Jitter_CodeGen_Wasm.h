@@ -83,13 +83,12 @@ namespace Jitter
 
 		void PushContext();
 
-		void PushRelativeAddress(CSymbol*);
+		void WriteRelativeMemArg(CSymbol*, uint8);
 		void PushRelative(CSymbol*);
 
 		void PushTemporary(CSymbol*);
 		void PullTemporary(CSymbol*);
 
-		void PushRelativeRefAddress(CSymbol*);
 		void PushRelativeRef(CSymbol*);
 
 		void PushTemporaryRef(CSymbol*);

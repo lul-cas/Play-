@@ -36,11 +36,10 @@ void CCodeGen_Wasm::Emit_Fpu_MemMemMem(const STATEMENT& statement)
 
 void CCodeGen_Wasm::PushRelativeFp32(CSymbol* symbol)
 {
-	PushRelativeAddress(symbol);
+	PushContext();
 
 	m_functionStream.Write8(Wasm::INST_F32_LOAD);
-	m_functionStream.Write8(0x02);
-	m_functionStream.Write8(0x00);
+	WriteRelativeMemArg(symbol, 0x02);
 }
 
 void CCodeGen_Wasm::PushTemporaryFp32(CSymbol* symbol)
@@ -186,10 +185,9 @@ void CCodeGen_Wasm::Emit_Fp_ToSingleI32_MemMem(const STATEMENT& statement)
 	PrepareSymbolDef(dst);
 
 	//Can't use PrepareSymbolUse here because src1 is a f32 and we need an i32
-	PushRelativeAddress(src1);
+	PushContext();
 	m_functionStream.Write8(Wasm::INST_I32_LOAD);
-	m_functionStream.Write8(0x02);
-	m_functionStream.Write8(0x00);
+	WriteRelativeMemArg(src1, 0x02);
 
 	m_functionStream.Write8(Wasm::INST_F32_CONVERT_I32_S);
 
@@ -211,8 +209,7 @@ void CCodeGen_Wasm::Emit_Fp_ToInt32TruncS_MemMem(const STATEMENT& statement)
 
 	//Can't use CommitSymbol here since we got a i32 on the stack and our dst symbol is a f32.
 	m_functionStream.Write8(Wasm::INST_I32_STORE);
-	m_functionStream.Write8(0x02);
-	m_functionStream.Write8(0x00);
+	WriteRelativeMemArg(dst, 0x02);
 }
 
 void CCodeGen_Wasm::Emit_Fp_LdCst_TmpCst(const STATEMENT& statement)
