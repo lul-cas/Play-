@@ -42,6 +42,17 @@ extern "C"
 
 #define INVALID_LINK_SLOT (~0U)
 
+#ifdef BLOCK_TRACE
+
+static CBasicBlock::TraceHandler g_traceHandler;
+
+void CBasicBlock::SetTraceHandler(TraceHandler traceHandler)
+{
+	g_traceHandler = std::move(traceHandler);
+}
+
+#endif
+
 CBasicBlock::CBasicBlock(CMIPS& context, uint32 begin, uint32 end, BLOCK_CATEGORY category)
     : m_begin(begin)
     , m_end(end)
@@ -297,7 +308,7 @@ void CBasicBlock::CompileEpilog(CMipsJitter* jitter, bool loopsOnItself)
 		}
 		else
 		{
-#if !defined(AOT_BUILD_CACHE) && !defined(__EMSCRIPTEN__)
+#if !defined(AOT_BUILD_CACHE) && !defined(__EMSCRIPTEN__) && !defined(BLOCK_TRACE)
 			jitter->PushRel(offsetof(CMIPS, m_State.nHasException));
 			jitter->PushCst(0);
 			jitter->BeginIf(Jitter::CONDITION_EQ);
@@ -315,7 +326,7 @@ void CBasicBlock::CompileEpilog(CMipsJitter* jitter, bool loopsOnItself)
 		jitter->Add();
 		jitter->PullRel(offsetof(CMIPS, m_State.nPC));
 
-#if !defined(AOT_BUILD_CACHE) && !defined(__EMSCRIPTEN__)
+#if !defined(AOT_BUILD_CACHE) && !defined(__EMSCRIPTEN__) && !defined(BLOCK_TRACE)
 		jitter->PushRel(offsetof(CMIPS, m_State.nHasException));
 		jitter->PushCst(0);
 		jitter->BeginIf(Jitter::CONDITION_EQ);
@@ -330,7 +341,16 @@ void CBasicBlock::CompileEpilog(CMipsJitter* jitter, bool loopsOnItself)
 
 void CBasicBlock::Execute()
 {
+#ifdef BLOCK_TRACE
+	bool mustTrace = g_traceHandler && !IsEmpty();
+	if(mustTrace) g_traceHandler(m_context, *this, TRACE_POINT_BEFORE);
+#endif
+
 	m_function(&m_context);
+
+#ifdef BLOCK_TRACE
+	if(mustTrace) g_traceHandler(m_context, *this, TRACE_POINT_AFTER);
+#endif
 
 	assert(m_context.m_State.nGPR[0].nV0 == 0);
 	assert(m_context.m_State.nGPR[0].nV1 == 0);
@@ -398,7 +418,7 @@ void CBasicBlock::SetOutLink(LINK_SLOT linkSlot, BlockOutLinkPointer link)
 
 void CBasicBlock::LinkBlock(LINK_SLOT linkSlot, CBasicBlock* otherBlock)
 {
-#if !defined(AOT_ENABLED) && !defined(__EMSCRIPTEN__)
+#if !defined(AOT_ENABLED) && !defined(__EMSCRIPTEN__) && !defined(BLOCK_TRACE)
 	assert(!IsEmpty());
 	assert(!otherBlock->IsEmpty());
 	assert(linkSlot < LINK_SLOT_MAX);
@@ -417,7 +437,7 @@ void CBasicBlock::LinkBlock(LINK_SLOT linkSlot, CBasicBlock* otherBlock)
 
 void CBasicBlock::UnlinkBlock(LINK_SLOT linkSlot)
 {
-#if !defined(AOT_ENABLED) && !defined(__EMSCRIPTEN__)
+#if !defined(AOT_ENABLED) && !defined(__EMSCRIPTEN__) && !defined(BLOCK_TRACE)
 	assert(!IsEmpty());
 	assert(linkSlot < LINK_SLOT_MAX);
 	assert(m_linkBlockTrampolineOffset[linkSlot] != INVALID_LINK_SLOT);

@@ -21,6 +21,7 @@ set(BUILD_TESTS ON CACHE BOOL "Build Tests")
 set(USE_AOT_CACHE OFF CACHE BOOL "Use AOT block cache")
 set(BUILD_AOT_CACHE OFF CACHE BOOL "Build AOT block cache (for PsfPlayer only)")
 set(BUILD_LIBRETRO_CORE OFF CACHE BOOL "Build Libretro Core")
+set(BUILD_BLOCK_TRACE OFF CACHE BOOL "Build block trace tool (slows down code execution)")
 
 set(PROJECT_NAME "Play!")
 set(PROJECT_Version 0.30)
@@ -89,6 +90,10 @@ if(BUILD_TESTS)
 	add_subdirectory(tools/SpuTest/)
 	add_subdirectory(tools/VuTest/)
 	add_subdirectory(deps/Framework/build_cmake/Tests)
+endif()
+
+if(BUILD_BLOCK_TRACE)
+	add_subdirectory(tools/BlockTrace/)
 endif()
 
 add_subdirectory(tools/NamcoSys147NANDTools)

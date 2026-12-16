@@ -2,6 +2,9 @@
 
 #include "MIPS.h"
 #include "MemoryFunction.h"
+#ifdef BLOCK_TRACE
+#include <functional>
+#endif
 #ifdef AOT_BUILD_CACHE
 #include "StdStream.h"
 #include <mutex>
@@ -73,6 +76,16 @@ public:
 	CBasicBlock(CMIPS&, uint32 = MIPS_INVALID_PC, uint32 = MIPS_INVALID_PC, BLOCK_CATEGORY = BLOCK_CATEGORY_UNKNOWN);
 	virtual ~CBasicBlock() = default;
 	void Execute();
+
+#ifdef BLOCK_TRACE
+	enum TRACE_POINT
+	{
+		TRACE_POINT_BEFORE,
+		TRACE_POINT_AFTER,
+	};
+	typedef std::function<void(CMIPS&, const CBasicBlock&, TRACE_POINT)> TraceHandler;
+	static void SetTraceHandler(TraceHandler);
+#endif
 	void Compile();
 	virtual void CompileRange(CMipsJitter*);
 
