@@ -168,6 +168,118 @@ void CMA_MIPSIV::Template_Store32Idx(const MemoryAccessIdxTraits& traits)
 	}
 }
 
+void CMA_MIPSIV::ComputeUnalignedShift64(bool fromEnd)
+{
+	ComputeMemAccessAddrNoXlat();
+	if(fromEnd)
+	{
+		m_codeGen->PushCst(7);
+		m_codeGen->Xor();
+	}
+	m_codeGen->PushCst(7);
+	m_codeGen->And();
+	m_codeGen->Shl(3);
+}
+
+void CMA_MIPSIV::MergeUnaligned64(bool isLeft, bool keepLow, const TemplateOperationFunctionType& pushKept, const TemplateOperationFunctionType& pushInserted)
+{
+	pushKept();
+	ComputeUnalignedShift64(!isLeft);
+	if(keepLow)
+	{
+		m_codeGen->Shl64();
+		m_codeGen->Shl64(8);
+		m_codeGen->Srl64(8);
+	}
+	else
+	{
+		m_codeGen->Srl64();
+		m_codeGen->Srl64(8);
+		m_codeGen->Shl64(8);
+	}
+	ComputeUnalignedShift64(!isLeft);
+	if(keepLow)
+	{
+		m_codeGen->Srl64();
+	}
+	else
+	{
+		m_codeGen->Shl64();
+	}
+
+	pushInserted();
+	ComputeUnalignedShift64(isLeft);
+	if(keepLow)
+	{
+		m_codeGen->Shl64();
+	}
+	else
+	{
+		m_codeGen->Srl64();
+	}
+
+	m_codeGen->Add64();
+}
+
+void CMA_MIPSIV::Template_LoadUnaligned64(bool isLeft, void* proxyFunction)
+{
+	if(!Ensure64BitRegs()) return;
+	if(m_nRT == 0) return;
+
+	ComputeMemAccessPageRef();
+
+	m_codeGen->PushCst(0);
+	m_codeGen->BeginIf(Jitter::CONDITION_NE);
+	{
+		MergeUnaligned64(
+		    isLeft, isLeft,
+		    [this]() { m_codeGen->PushRel64(offsetof(CMIPS, m_State.nGPR[m_nRT])); },
+		    [this]() {
+			    ComputeMemAccessRefIdx(8);
+			    m_codeGen->Load64FromRefIdx(1);
+		    });
+		m_codeGen->PullRel64(offsetof(CMIPS, m_State.nGPR[m_nRT]));
+	}
+	m_codeGen->Else();
+	{
+		ComputeMemAccessAddrNoXlat();
+		m_codeGen->PushRel64(offsetof(CMIPS, m_State.nGPR[m_nRT]));
+		m_codeGen->PushCtx();
+		m_codeGen->Call(proxyFunction, 3, Jitter::CJitter::RETURN_VALUE_64);
+		m_codeGen->PullRel64(offsetof(CMIPS, m_State.nGPR[m_nRT]));
+	}
+	m_codeGen->EndIf();
+}
+
+void CMA_MIPSIV::Template_StoreUnaligned64(bool isLeft, void* proxyFunction)
+{
+	if(!Ensure64BitRegs()) return;
+
+	ComputeMemAccessPageRef();
+
+	m_codeGen->PushCst(0);
+	m_codeGen->BeginIf(Jitter::CONDITION_NE);
+	{
+		ComputeMemAccessRefIdx(8);
+		MergeUnaligned64(
+		    isLeft, !isLeft,
+		    [this]() {
+			    ComputeMemAccessRefIdx(8);
+			    m_codeGen->Load64FromRefIdx(1);
+		    },
+		    [this]() { m_codeGen->PushRel64(offsetof(CMIPS, m_State.nGPR[m_nRT])); });
+		m_codeGen->Store64AtRefIdx(1);
+	}
+	m_codeGen->Else();
+	{
+		ComputeMemAccessAddrNoXlat();
+		m_codeGen->PushRel64(offsetof(CMIPS, m_State.nGPR[m_nRT]));
+		m_codeGen->PushCtx();
+		m_codeGen->Call(proxyFunction, 3, Jitter::CJitter::RETURN_VALUE_NONE);
+	}
+	m_codeGen->EndIf();
+}
+
 void CMA_MIPSIV::Template_ShiftCst32(const TemplateParamedOperationFunctionType& Function)
 {
 	if(m_nRD == 0) return;

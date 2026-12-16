@@ -111,6 +111,10 @@ protected:
 	void Template_Sub64(bool);
 	void Template_Load32Idx(const MemoryAccessIdxTraits&);
 	void Template_Store32Idx(const MemoryAccessIdxTraits&);
+	void Template_LoadUnaligned64(bool, void*);
+	void Template_StoreUnaligned64(bool, void*);
+	void ComputeUnalignedShift64(bool);
+	void MergeUnaligned64(bool, bool, const TemplateOperationFunctionType&, const TemplateOperationFunctionType&);
 	void Template_ShiftCst32(const TemplateParamedOperationFunctionType&);
 	void Template_ShiftVar32(const TemplateOperationFunctionType&);
 	void Template_Mult32(bool, unsigned int);

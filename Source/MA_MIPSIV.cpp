@@ -565,27 +565,13 @@ void CMA_MIPSIV::DADDIU()
 //1A
 void CMA_MIPSIV::LDL()
 {
-	if(!Ensure64BitRegs()) return;
-	if(m_nRT == 0) return;
-
-	ComputeMemAccessAddrNoXlat();
-	m_codeGen->PushRel64(offsetof(CMIPS, m_State.nGPR[m_nRT]));
-	m_codeGen->PushCtx();
-	m_codeGen->Call(reinterpret_cast<void*>(&LDL_Proxy), 3, Jitter::CJitter::RETURN_VALUE_64);
-	m_codeGen->PullRel64(offsetof(CMIPS, m_State.nGPR[m_nRT]));
+	Template_LoadUnaligned64(true, reinterpret_cast<void*>(&LDL_Proxy));
 }
 
 //1B
 void CMA_MIPSIV::LDR()
 {
-	if(!Ensure64BitRegs()) return;
-	if(m_nRT == 0) return;
-
-	ComputeMemAccessAddrNoXlat();
-	m_codeGen->PushRel64(offsetof(CMIPS, m_State.nGPR[m_nRT]));
-	m_codeGen->PushCtx();
-	m_codeGen->Call(reinterpret_cast<void*>(&LDR_Proxy), 3, Jitter::CJitter::RETURN_VALUE_64);
-	m_codeGen->PullRel64(offsetof(CMIPS, m_State.nGPR[m_nRT]));
+	Template_LoadUnaligned64(false, reinterpret_cast<void*>(&LDR_Proxy));
 }
 
 //20
@@ -697,23 +683,13 @@ void CMA_MIPSIV::SW()
 //2C
 void CMA_MIPSIV::SDL()
 {
-	if(!Ensure64BitRegs()) return;
-
-	ComputeMemAccessAddrNoXlat();
-	m_codeGen->PushRel64(offsetof(CMIPS, m_State.nGPR[m_nRT]));
-	m_codeGen->PushCtx();
-	m_codeGen->Call(reinterpret_cast<void*>(&SDL_Proxy), 3, Jitter::CJitter::RETURN_VALUE_NONE);
+	Template_StoreUnaligned64(true, reinterpret_cast<void*>(&SDL_Proxy));
 }
 
 //2D
 void CMA_MIPSIV::SDR()
 {
-	if(!Ensure64BitRegs()) return;
-
-	ComputeMemAccessAddrNoXlat();
-	m_codeGen->PushRel64(offsetof(CMIPS, m_State.nGPR[m_nRT]));
-	m_codeGen->PushCtx();
-	m_codeGen->Call(reinterpret_cast<void*>(&SDR_Proxy), 3, Jitter::CJitter::RETURN_VALUE_NONE);
+	Template_StoreUnaligned64(false, reinterpret_cast<void*>(&SDR_Proxy));
 }
 
 //2E
