@@ -60,6 +60,8 @@ private:
 	};
 
 	DOMAIN& GetDomain(uint32);
+	static std::vector<CMemoryFunction::MODULE> GetModules(const GROUP&);
+	void OptimizeGroups();
 	void PrepareGroup(GROUP&);
 	void AppendRecord(const RECORD&, const uint8*);
 

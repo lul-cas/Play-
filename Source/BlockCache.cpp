@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstring>
+#include <thread>
 
 CBlockCache& CBlockCache::GetInstance()
 {
@@ -41,6 +42,8 @@ void CBlockCache::Load(ByteArray records)
 		domain.groups.back().entries.push_back(&entry);
 		entry.groups.push_back(static_cast<uint32>(domain.groups.size() - 1));
 	}
+
+	OptimizeGroups();
 }
 
 CBlockCache::ByteArray CBlockCache::TakeNewRecords()
@@ -121,17 +124,40 @@ CBlockCache::DOMAIN& CBlockCache::GetDomain(uint32 domainId)
 	return m_domains[domainId];
 }
 
-void CBlockCache::PrepareGroup(GROUP& group)
+std::vector<CMemoryFunction::MODULE> CBlockCache::GetModules(const GROUP& group)
 {
-	if(group.prepared) return;
-	group.prepared = true;
-
 	std::vector<CMemoryFunction::MODULE> modules;
 	for(const auto* entry : group.entries)
 	{
 		modules.push_back(entry->module);
 	}
-	auto functions = CMemoryFunction::CreateInstances(modules);
+	return modules;
+}
+
+void CBlockCache::OptimizeGroups()
+{
+	std::vector<std::vector<CMemoryFunction::MODULE>> groups;
+	for(const auto& [domainId, domain] : m_domains)
+	{
+		for(const auto& group : domain.groups)
+		{
+			groups.push_back(GetModules(group));
+		}
+	}
+	std::thread([groups = std::move(groups)]() {
+		for(const auto& modules : groups)
+		{
+			CMemoryFunction::Optimize(modules);
+		}
+	}).detach();
+}
+
+void CBlockCache::PrepareGroup(GROUP& group)
+{
+	if(group.prepared) return;
+	group.prepared = true;
+
+	auto functions = CMemoryFunction::CreateInstances(GetModules(group));
 	for(uint32 i = 0; i < functions.size(); i++)
 	{
 		group.entries[i]->preparedFunctions.push_back(std::move(functions[i]));
