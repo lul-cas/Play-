@@ -15,6 +15,7 @@
 #include "AliasTest2.h"
 #include "FpSingleTest.h"
 #include "FpIntMixTest.h"
+#include "FpToIntTest.h"
 #include "FpRoundModeTest.h"
 #include "FpClampTest.h"
 #include "SimpleMdTest.h"
@@ -127,6 +128,7 @@ static const TestFactoryFunction s_factories[] =
 	[] () { return new CFpRoundModeTest(); },
 	[] () { return new CFpSingleTest(); },
 	[] () { return new CFpIntMixTest(); },
+	[] () { return new CFpToIntTest(); },
 	[] () { return new CSimpleMdTest(); },
 	[] () { return new CMdTest(); },
 	[] () { return new CMdLogicTest(); },

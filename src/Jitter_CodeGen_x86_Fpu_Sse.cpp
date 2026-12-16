@@ -347,28 +347,20 @@ void CCodeGen_x86::Emit_Fp_ToSingleI32_VarMem(const STATEMENT& statement)
 	CommitSymbolRegisterFp32Sse(dst, dstRegister);
 }
 
-void CCodeGen_x86::Emit_Fp_ToInt32TruncS_RegVar(const STATEMENT& statement)
+void CCodeGen_x86::Emit_Fp_ToInt32TruncS_VarVar(const STATEMENT& statement)
 {
 	auto dst = statement.dst->GetSymbol().get();
 	auto src1 = statement.src1->GetSymbol().get();
 
-	assert(dst->m_type == SYM_FP_REGISTER32);
+	auto resultRegister = CX86Assembler::xMM0;
+	auto overflowRegister = CX86Assembler::xMM1;
 
-	auto tmpIntRegister = CX86Assembler::rAX;
-
-	m_assembler.Cvttss2siEd(tmpIntRegister, MakeVariableFp32SymbolAddress(src1));
-	m_assembler.MovdVo(m_mdRegisters[dst->m_valueLow], CX86Assembler::MakeRegisterAddress(tmpIntRegister));
-}
-
-void CCodeGen_x86::Emit_Fp_ToInt32TruncS_MemVar(const STATEMENT& statement)
-{
-	auto dst = statement.dst->GetSymbol().get();
-	auto src1 = statement.src1->GetSymbol().get();
-
-	auto tmpIntRegister = CX86Assembler::rAX;
-
-	m_assembler.Cvttss2siEd(tmpIntRegister, MakeVariableFp32SymbolAddress(src1));
-	m_assembler.MovGd(MakeMemoryFp32SymbolAddress(dst), tmpIntRegister);
+	m_assembler.MovssEd(resultRegister, MakeVariableFp32SymbolAddress(src1));
+	m_assembler.MovapsVo(overflowRegister, CX86Assembler::MakeXmmRegisterAddress(resultRegister));
+	m_assembler.PcmpgtdVo(overflowRegister, MakeConstant128Address(g_fpLargestInt32));
+	m_assembler.Cvttps2dqVo(resultRegister, CX86Assembler::MakeXmmRegisterAddress(resultRegister));
+	m_assembler.PxorVo(resultRegister, CX86Assembler::MakeXmmRegisterAddress(overflowRegister));
+	m_assembler.MovssEd(MakeVariableFp32SymbolAddress(dst), resultRegister);
 }
 
 void CCodeGen_x86::Emit_Fp_Sse_SetRoundingMode_Cst(const STATEMENT& statement)
@@ -430,8 +422,7 @@ CCodeGen_x86::CONSTMATCHER CCodeGen_x86::g_fpuSseConstMatchers[] =
 
 	{ OP_FP_TOSINGLE_I32,    MATCH_FP_VARIABLE32, MATCH_FP_REGISTER32, MATCH_NIL, MATCH_NIL, &CCodeGen_x86::Emit_Fp_ToSingleI32_VarReg   },
 	{ OP_FP_TOSINGLE_I32,    MATCH_FP_VARIABLE32, MATCH_FP_MEMORY32,   MATCH_NIL, MATCH_NIL, &CCodeGen_x86::Emit_Fp_ToSingleI32_VarMem   },
-	{ OP_FP_TOINT32_TRUNC_S, MATCH_FP_REGISTER32, MATCH_FP_VARIABLE32, MATCH_NIL, MATCH_NIL, &CCodeGen_x86::Emit_Fp_ToInt32TruncS_RegVar },
-	{ OP_FP_TOINT32_TRUNC_S, MATCH_FP_MEMORY32,   MATCH_FP_VARIABLE32, MATCH_NIL, MATCH_NIL, &CCodeGen_x86::Emit_Fp_ToInt32TruncS_MemVar },
+	{ OP_FP_TOINT32_TRUNC_S, MATCH_FP_VARIABLE32, MATCH_FP_VARIABLE32, MATCH_NIL, MATCH_NIL, &CCodeGen_x86::Emit_Fp_ToInt32TruncS_VarVar },
 
 	{ OP_MOV,      MATCH_FP_REGISTER32, MATCH_FP_MEMORY32,   MATCH_NIL, MATCH_NIL, &CCodeGen_x86::Emit_Fp32_Mov_RegMem   },
 	{ OP_MOV,      MATCH_FP_MEMORY32,   MATCH_FP_REGISTER32, MATCH_NIL, MATCH_NIL, &CCodeGen_x86::Emit_Fp32_Mov_MemReg   },

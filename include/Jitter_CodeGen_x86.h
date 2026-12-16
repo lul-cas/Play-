@@ -394,12 +394,6 @@ namespace Jitter
 			static OpVoAvxType OpVoAvx() { return &CX86Assembler::VmaxpsVo; }
 		};
 
-		struct MDOP_TOINT32_TRUNC_S : public MDOP_BASE
-		{
-			static OpVoType OpVo() { return &CX86Assembler::Cvttps2dqVo; }
-			static OpVoType OpVoAvx() { return &CX86Assembler::Vcvttps2dqVo; }
-		};
-
 		struct MDOP_TOSINGLE_I32 : public MDOP_BASE
 		{
 			static OpVoType OpVo() { return &CX86Assembler::Cvtdq2psVo; }
@@ -720,8 +714,7 @@ namespace Jitter
 		void Emit_Fp_ClampS_MemVar(const STATEMENT&);
 		void Emit_Fp_ToSingleI32_VarReg(const STATEMENT&);
 		void Emit_Fp_ToSingleI32_VarMem(const STATEMENT&);
-		void Emit_Fp_ToInt32TruncS_RegVar(const STATEMENT&);
-		void Emit_Fp_ToInt32TruncS_MemVar(const STATEMENT&);
+		void Emit_Fp_ToInt32TruncS_VarVar(const STATEMENT&);
 
 		//MDOP
 		template <typename>
@@ -756,6 +749,7 @@ namespace Jitter
 		void Emit_Md_MaxW_VarVarVar(const STATEMENT&);
 		void Emit_Md_ClampS_RegVar(const STATEMENT&);
 		void Emit_Md_ClampS_MemVar(const STATEMENT&);
+		void Emit_Md_ToInt32TruncS_VarVar(const STATEMENT&);
 		void Emit_Md_PackHB_VarVarVar(const STATEMENT&);
 		void Emit_Md_PackWH_VarVarVar(const STATEMENT&);
 		void Emit_Md_Mov_RegVar(const STATEMENT&);
@@ -815,8 +809,7 @@ namespace Jitter
 		void Emit_Fp_Avx_ClampS_VarVar(const STATEMENT&);
 		void Emit_Fp_Avx_ToSingleI32_VarReg(const STATEMENT&);
 		void Emit_Fp_Avx_ToSingleI32_VarMem(const STATEMENT&);
-		void Emit_Fp_Avx_ToInt32TruncS_RegVar(const STATEMENT&);
-		void Emit_Fp_Avx_ToInt32TruncS_MemVar(const STATEMENT&);
+		void Emit_Fp_Avx_ToInt32TruncS_VarVar(const STATEMENT&);
 
 		//MDOP AVX
 		template <typename>
@@ -842,6 +835,7 @@ namespace Jitter
 		void Emit_Md_Avx_SubSSW_VarVarVar(const STATEMENT&);
 		void Emit_Md_Avx_SubUSW_VarVarVar(const STATEMENT&);
 		void Emit_Md_Avx_ClampS_VarVar(const STATEMENT&);
+		void Emit_Md_Avx_ToInt32TruncS_VarVar(const STATEMENT&);
 
 		void Emit_Md_Avx_PackHB_VarVarVar(const STATEMENT&);
 		void Emit_Md_Avx_PackWH_VarVarVar(const STATEMENT&);
@@ -901,6 +895,7 @@ namespace Jitter
 		static const LITERAL128 g_fpCstOne;
 		static const LITERAL128 g_fpClampMask1;
 		static const LITERAL128 g_fpClampMask2;
+		static const LITERAL128 g_fpLargestInt32;
 		static const std::array<uint8, 4> g_mdExpandShufPatterns;
 		static const std::array<uint32, 4> g_fpMxcsrRoundBits;
 		static constexpr uint32 MXCSR_ROUND_MASK = 0x6000;

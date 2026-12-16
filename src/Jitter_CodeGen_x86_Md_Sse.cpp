@@ -615,6 +615,21 @@ void CCodeGen_x86::Emit_Md_ClampS_MemVar(const STATEMENT& statement)
 	m_assembler.MovdqaVo(MakeVariable128SymbolAddress(dst), dstRegister);
 }
 
+void CCodeGen_x86::Emit_Md_ToInt32TruncS_VarVar(const STATEMENT& statement)
+{
+	auto dst = statement.dst->GetSymbol().get();
+	auto src1 = statement.src1->GetSymbol().get();
+
+	auto resultRegister = CX86Assembler::xMM0;
+	auto overflowRegister = CX86Assembler::xMM1;
+
+	m_assembler.MovdqaVo(overflowRegister, MakeVariable128SymbolAddress(src1));
+	m_assembler.PcmpgtdVo(overflowRegister, MakeConstant128Address(g_fpLargestInt32));
+	m_assembler.Cvttps2dqVo(resultRegister, MakeVariable128SymbolAddress(src1));
+	m_assembler.PxorVo(resultRegister, CX86Assembler::MakeXmmRegisterAddress(overflowRegister));
+	m_assembler.MovdqaVo(MakeVariable128SymbolAddress(dst), resultRegister);
+}
+
 void CCodeGen_x86::Emit_Md_PackHB_VarVarVar(const STATEMENT& statement)
 {
 	auto dst = statement.dst->GetSymbol().get();
@@ -1264,8 +1279,9 @@ CCodeGen_x86::CONSTMATCHER CCodeGen_x86::g_mdSseConstMatchers[] =
 	MD_CONST_MATCHERS_SINGLEOP(OP_MD_NEG_S, MDOP_NEG)
 	MD_CONST_MATCHERS_SINGLEOP(OP_MD_NOT,   MDOP_NOT)
 
-	MD_CONST_MATCHERS_2OPS(OP_MD_TOINT32_TRUNC_S, MDOP_TOINT32_TRUNC_S)
-	MD_CONST_MATCHERS_2OPS(OP_MD_TOSINGLE_I32,    MDOP_TOSINGLE_I32)
+	MD_CONST_MATCHERS_2OPS(OP_MD_TOSINGLE_I32, MDOP_TOSINGLE_I32)
+
+	{ OP_MD_TOINT32_TRUNC_S, MATCH_VARIABLE128, MATCH_VARIABLE128, MATCH_NIL, MATCH_NIL, &CCodeGen_x86::Emit_Md_ToInt32TruncS_VarVar },
 
 	{ OP_MOV, MATCH_REGISTER128, MATCH_VARIABLE128, MATCH_NIL, MATCH_NIL, &CCodeGen_x86::Emit_Md_Mov_RegVar },
 	{ OP_MOV, MATCH_MEMORY128,   MATCH_REGISTER128, MATCH_NIL, MATCH_NIL, &CCodeGen_x86::Emit_Md_Mov_MemReg },
