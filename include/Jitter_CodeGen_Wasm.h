@@ -244,6 +244,7 @@ namespace Jitter
 		uint32 m_localV128Count = 0;
 		bool m_isInsideBlock = false;
 		bool m_isInsideLoop = false;
+		bool m_isReturnValueUsed = false;
 		uint32 m_currentBlockDepth = 0;
 		uint32 m_loopBlock = -1;
 		ParamStack m_params;

@@ -248,8 +248,12 @@ void CCodeGen_Wasm::GenerateCode(const StatementList& statements, unsigned int s
 	PrepareSignatures(moduleBuilder, statements);
 	PrepareLocalVars(statements);
 
-	for(const auto& statement : statements)
+	for(auto statementIterator = statements.begin(); statementIterator != statements.end(); statementIterator++)
 	{
+		const auto& statement = *statementIterator;
+		auto nextStatementIterator = std::next(statementIterator);
+		m_isReturnValueUsed = (nextStatementIterator != statements.end()) && (nextStatementIterator->op == OP_RETVAL);
+
 		bool found = false;
 		auto begin = m_matchers.lower_bound(statement.op);
 		auto end = m_matchers.upper_bound(statement.op);
@@ -1093,6 +1097,12 @@ void CCodeGen_Wasm::Emit_Call(const STATEMENT& statement)
 	m_functionStream.Write8(Wasm::INST_CALL_INDIRECT);
 	m_functionStream.Write8(sigIdx); //Signature index
 	m_functionStream.Write8(0x00);   //Table index
+
+	bool hasReturnValue = (fctInfo->signature[0] != 'v');
+	if(hasReturnValue && !m_isReturnValueUsed)
+	{
+		m_functionStream.Write8(Wasm::INST_DROP);
+	}
 }
 
 void CCodeGen_Wasm::Emit_RetVal_Tmp(const STATEMENT& statement)

@@ -74,6 +74,16 @@ void CCall64Test::Compile(Jitter::CJitter& jitter)
 			jitter.Call(reinterpret_cast<void*>(&CCall64Test_AddMul64_2), 3, Jitter::CJitter::RETURN_VALUE_64);
 			jitter.PullRel64(offsetof(CONTEXT, result3));
 		}
+
+		{
+			jitter.PushRel64(offsetof(CONTEXT, value0));
+			jitter.PushRel64(offsetof(CONTEXT, value1));
+			jitter.Call(reinterpret_cast<void*>(&CCall64Test_Add64), 2, Jitter::CJitter::RETURN_VALUE_64);
+			jitter.PullTop();
+
+			jitter.PushRel64(offsetof(CONTEXT, value1));
+			jitter.PullRel64(offsetof(CONTEXT, result4));
+		}
 	}
 	jitter.End();
 
@@ -94,4 +104,5 @@ void CCall64Test::Run()
 	TEST_VERIFY(context.result1 == (CONSTANT_1 - CONSTANT_2));
 	TEST_VERIFY(context.result2 == ((CONSTANT_1 * CONSTANT_2) + CONSTANT_3));
 	TEST_VERIFY(context.result3 == ((CONSTANT_3 * CONSTANT_3) + CONSTANT_1));
+	TEST_VERIFY(context.result4 == CONSTANT_2);
 }

@@ -20,6 +20,7 @@ private:
 		uint64 result1;
 		uint64 result2;
 		uint64 result3;
+		uint64 result4;
 	};
 
 	static uint64 Add64(uint64, uint64);
