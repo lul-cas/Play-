@@ -11,6 +11,7 @@
 #include <signal.h>
 #endif
 
+#include <bitset>
 #include <optional>
 
 #include "../GenericMipsExecutor.h"
@@ -38,11 +39,12 @@ public:
 	void Reset() override;
 	void ClearActiveBlocksInRange(uint32, uint32, bool) override;
 	void FlushInstructionCache() override;
+	bool HasCodeInRange(uint32, uint32) const override;
 
 	BasicBlockPtr BlockFactory(CMIPS&, uint32, uint32) override;
 
 private:
-	typedef std::map<CachedBlockKey, BasicBlockPtr> CachedBlockMap;
+	typedef std::multimap<CachedBlockKey, BasicBlockPtr> CachedBlockMap;
 	CachedBlockMap m_cachedBlocks;
 
 	IdleLoopBlockMap m_idleLoopBlocks;
@@ -53,7 +55,12 @@ private:
 	size_t m_pageSize = 0;
 
 #ifdef __EMSCRIPTEN__
-	std::map<uint32, uint64> m_protectedPages;
+	struct PROTECTED_PAGE
+	{
+		uint64 hash = 0;
+		std::bitset<MIPS_PAGE_SIZE / 4> code;
+	};
+	std::map<uint32, PROTECTED_PAGE> m_protectedPages;
 #endif
 
 	bool HandleAccessFault(intptr_t);

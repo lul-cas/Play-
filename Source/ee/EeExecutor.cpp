@@ -150,9 +150,9 @@ void CEeExecutor::FlushInstructionCache()
 {
 #ifdef __EMSCRIPTEN__
 	std::vector<uint32> modifiedPages;
-	for(const auto& [address, hash] : m_protectedPages)
+	for(const auto& [address, page] : m_protectedPages)
 	{
-		if(XXH3_64bits(m_ram + address, MIPS_PAGE_SIZE) != hash)
+		if(XXH3_64bits(m_ram + address, MIPS_PAGE_SIZE) != page.hash)
 		{
 			modifiedPages.push_back(address);
 		}
@@ -161,6 +161,23 @@ void CEeExecutor::FlushInstructionCache()
 	{
 		ClearActiveBlocksInRange(address, address + MIPS_PAGE_SIZE, false);
 	}
+#endif
+}
+
+bool CEeExecutor::HasCodeInRange(uint32 address, uint32 size) const
+{
+#ifdef __EMSCRIPTEN__
+	auto pageIterator = m_protectedPages.find(address & ~(MIPS_PAGE_SIZE - 1));
+	if(pageIterator == std::end(m_protectedPages)) return false;
+	uint32 first = (address & (MIPS_PAGE_SIZE - 1)) / 4;
+	uint32 last = ((address & (MIPS_PAGE_SIZE - 1)) + size - 1) / 4;
+	for(uint32 word = first; word <= last; word++)
+	{
+		if(pageIterator->second.code[word]) return true;
+	}
+	return false;
+#else
+	return true;
 #endif
 }
 
@@ -215,8 +232,8 @@ BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end
 	bool isCacheableBlock = !hasBreakpoint && !blockFpRoundingModeOverride.has_value() && !isIdleLoopBlockOverride && !fpUseAccurateAddSub;
 	if(isCacheableBlock)
 	{
-		auto blockIterator = m_cachedBlocks.find(blockKey);
-		if(blockIterator != std::end(m_cachedBlocks))
+		auto [beginBlockIterator, endBlockIterator] = m_cachedBlocks.equal_range(blockKey);
+		for(auto blockIterator = beginBlockIterator; blockIterator != endBlockIterator; blockIterator++)
 		{
 			const auto& basicBlock(blockIterator->second);
 			if(basicBlock->GetBeginAddress() == start && basicBlock->GetEndAddress() == end)
@@ -225,12 +242,13 @@ BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end
 				basicBlock->SetRecycleCount(std::min<uint32>(RECYCLE_NOLINK_THRESHOLD, recycleCount + 1));
 				return basicBlock;
 			}
-			else
-			{
-				auto result = std::make_shared<CEeBasicBlock>(context, start, end, m_blockCategory);
-				result->CopyFunctionFrom(basicBlock);
-				return result;
-			}
+		}
+		if(beginBlockIterator != endBlockIterator)
+		{
+			auto result = std::make_shared<CEeBasicBlock>(context, start, end, m_blockCategory);
+			result->CopyFunctionFrom(beginBlockIterator->second);
+			m_cachedBlocks.insert(std::make_pair(blockKey, result));
+			return result;
 		}
 	}
 
@@ -284,15 +302,26 @@ void CEeExecutor::SetMemoryProtected(void* addr, size_t size, bool protect)
 	uint32 end = start + size;
 	for(uint32 address = start & ~(MIPS_PAGE_SIZE - 1); address < end; address += MIPS_PAGE_SIZE)
 	{
-		if(protect == (m_protectedPages.count(address) != 0)) continue;
+		bool isProtected = (m_protectedPages.count(address) != 0);
 		if(protect)
 		{
-			m_protectedPages.emplace(address, XXH3_64bits(m_ram + address, MIPS_PAGE_SIZE));
+			auto& page = m_protectedPages[address];
+			if(!isProtected)
+			{
+				page.hash = XXH3_64bits(m_ram + address, MIPS_PAGE_SIZE);
+			}
+			uint32 codeStart = std::max(start, address) - address;
+			uint32 codeEnd = std::min<uint32>(end - address, MIPS_PAGE_SIZE);
+			for(uint32 offset = codeStart; offset < codeEnd; offset += 4)
+			{
+				page.code.set(offset / 4);
+			}
 		}
 		else
 		{
 			m_protectedPages.erase(address);
 		}
+		if(protect == isProtected) continue;
 		for(uint32 mirror : mirrors)
 		{
 			m_context.SetPageProtected(mirror + address, protect);
