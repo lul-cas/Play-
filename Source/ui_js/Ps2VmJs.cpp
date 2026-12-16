@@ -12,13 +12,26 @@ void CPs2VmJs::CreateVM()
 	CPS2VM::CreateVM();
 }
 
+void CPs2VmJs::SelectEeFrequencyScale(uint32 numerator, uint32 denominator)
+{
+	m_selectedEeScaleNumerator = numerator;
+	m_selectedEeScaleDenominator = denominator;
+	SetEeFrequencyScale(numerator, denominator);
+}
+
+void CPs2VmJs::ResetForBoot()
+{
+	Reset();
+	SetEeFrequencyScale(m_selectedEeScaleNumerator, m_selectedEeScaleDenominator);
+}
+
 void CPs2VmJs::BootElf(std::string path)
 {
 	m_mailBox.SendCall([this, path]() {
 		printf("Loading '%s'...\r\n", path.c_str());
 		try
 		{
-			Reset();
+			ResetForBoot();
 			m_ee->m_os->BootFromFile(path);
 		}
 		catch(const std::exception& ex)
@@ -38,7 +51,7 @@ void CPs2VmJs::BootDiscImage(std::string path)
 		try
 		{
 			CAppConfig::GetInstance().SetPreferencePath(PREF_PS2_CDROM0_PATH, path);
-			Reset();
+			ResetForBoot();
 			m_ee->m_os->BootFromCDROM();
 		}
 		catch(const std::exception& ex)

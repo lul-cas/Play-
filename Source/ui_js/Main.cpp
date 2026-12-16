@@ -153,7 +153,7 @@ void loadState(std::string path)
 
 void setEeFrequencyScale(uint32 numerator, uint32 denominator)
 {
-	g_virtualMachine->SetEeFrequencyScale(numerator, denominator);
+	g_virtualMachine->SelectEeFrequencyScale(numerator, denominator);
 }
 
 int getFrames()

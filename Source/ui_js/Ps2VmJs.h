@@ -9,4 +9,11 @@ public:
 
 	void BootElf(std::string);
 	void BootDiscImage(std::string);
+	void SelectEeFrequencyScale(uint32, uint32);
+
+private:
+	void ResetForBoot();
+
+	uint32 m_selectedEeScaleNumerator = 1;
+	uint32 m_selectedEeScaleDenominator = 1;
 };
