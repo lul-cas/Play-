@@ -746,6 +746,14 @@ void CMA_MIPSIV::LD()
 	if(!Ensure64BitRegs()) return;
 	if(m_nRT == 0) return;
 
+	if(UsesPagedAccess())
+	{
+		ComputeMemAccessAddrNoXlat();
+		m_codeGen->LoadPaged(GetPagedAccess(8));
+		m_codeGen->PullRel64(offsetof(CMIPS, m_State.nGPR[m_nRT]));
+		return;
+	}
+
 	ComputeMemAccessPageRef();
 
 	m_codeGen->PushCst(0);
@@ -800,6 +808,14 @@ void CMA_MIPSIV::SDC2()
 void CMA_MIPSIV::SD()
 {
 	if(!Ensure64BitRegs()) return;
+
+	if(UsesPagedAccess())
+	{
+		ComputeMemAccessAddrNoXlat();
+		m_codeGen->PushRel64(offsetof(CMIPS, m_State.nGPR[m_nRT]));
+		m_codeGen->StorePaged(GetPagedAccess(8, true));
+		return;
+	}
 
 	ComputeMemAccessPageRef(true);
 

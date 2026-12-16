@@ -126,6 +126,19 @@ protected:
 	virtual void CompileEpilog(CMipsJitter*, bool);
 
 private:
+	enum BRANCH_TYPE
+	{
+		BRANCH_TYPE_OTHER,
+		BRANCH_TYPE_ALWAYS,
+		BRANCH_TYPE_INDIRECT,
+	};
+
+	BRANCH_TYPE GetBranchType() const;
+	bool CanUsePagedAccess() const;
+	void CompileBranchExit(CMipsJitter*, BRANCH_TYPE, bool);
+	void CompileNextExit(CMipsJitter*);
+	void CompileIndirectJump(CMipsJitter*);
+
 	void ResetLink(LINK_SLOT);
 	void HandleExternalFunctionReference(uintptr_t, uint32, Jitter::CCodeGen::SYMBOL_REF_TYPE);
 

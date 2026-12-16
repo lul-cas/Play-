@@ -579,6 +579,14 @@ void CCOP_FPU::CVT_S_W()
 //31
 void CCOP_FPU::LWC1()
 {
+	if(UsesPagedAccess())
+	{
+		ComputeMemAccessAddrNoXlat();
+		m_codeGen->LoadPaged(GetPagedAccess(4));
+		m_codeGen->PullRel(offsetof(CMIPS, m_State.nCOP1[m_ft]));
+		return;
+	}
+
 	bool usePageLookup = (m_pCtx->m_pageLookup != nullptr);
 
 	if(usePageLookup)
@@ -618,6 +626,14 @@ void CCOP_FPU::LWC1()
 //39
 void CCOP_FPU::SWC1()
 {
+	if(UsesPagedAccess())
+	{
+		ComputeMemAccessAddrNoXlat();
+		m_codeGen->PushRel(offsetof(CMIPS, m_State.nCOP1[m_ft]));
+		m_codeGen->StorePaged(GetPagedAccess(4, true));
+		return;
+	}
+
 	bool usePageLookup = (m_pCtx->m_pageLookup != nullptr);
 
 	if(usePageLookup)

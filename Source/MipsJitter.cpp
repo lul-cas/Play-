@@ -66,6 +66,16 @@ void CMipsJitter::PushRel64(size_t offset)
 	}
 }
 
+bool CMipsJitter::UsesPagedAccess() const
+{
+	return m_usesPagedAccess;
+}
+
+void CMipsJitter::SetUsesPagedAccess(bool usesPagedAccess)
+{
+	m_usesPagedAccess = usesPagedAccess;
+}
+
 Jitter::CJitter::LABEL CMipsJitter::GetFirstBlockLabel()
 {
 	assert(m_firstBlockLabel != -1);

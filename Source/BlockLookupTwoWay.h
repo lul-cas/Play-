@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cstring>
+#include <algorithm>
 #include "Types.h"
 #include "BasicBlock.h"
 
@@ -15,20 +15,20 @@ public:
 		m_subTableCount = (maxAddress + SUBTABLE_MASK) / SUBTABLE_SIZE;
 		assert(m_subTableCount != 0);
 		m_blockTable = new BlockType*[m_subTableCount];
-		memset(m_blockTable, 0, sizeof(BlockType*) * m_subTableCount);
+		m_emptySubTable = CreateSubTable();
+		std::fill(m_blockTable, m_blockTable + m_subTableCount, m_emptySubTable);
 	}
 
 	~BlockLookupTwoWay()
 	{
-		for(unsigned int i = 0; i < m_subTableCount; i++)
-		{
-			auto subTable = m_blockTable[i];
-			if(subTable)
-			{
-				delete[] subTable;
-			}
-		}
+		Clear();
+		delete[] m_emptySubTable;
 		delete[] m_blockTable;
+	}
+
+	void* GetTable() const
+	{
+		return m_blockTable;
 	}
 
 	void Clear()
@@ -36,10 +36,10 @@ public:
 		for(unsigned int i = 0; i < m_subTableCount; i++)
 		{
 			auto subTable = m_blockTable[i];
-			if(subTable)
+			if(subTable != m_emptySubTable)
 			{
 				delete[] subTable;
-				m_blockTable[i] = nullptr;
+				m_blockTable[i] = m_emptySubTable;
 			}
 		}
 	}
@@ -51,14 +51,9 @@ public:
 		uint32 loAddress = address & SUBTABLE_MASK;
 		assert(hiAddress < m_subTableCount);
 		auto& subTable = m_blockTable[hiAddress];
-		if(!subTable)
+		if(subTable == m_emptySubTable)
 		{
-			const uint32 subTableSize = SUBTABLE_SIZE / INSTRUCTION_SIZE;
-			subTable = new BlockType[subTableSize];
-			for(uint32 i = 0; i < subTableSize; i++)
-			{
-				subTable[i] = m_emptyBlock;
-			}
+			subTable = CreateSubTable();
 		}
 		assert(subTable[loAddress / INSTRUCTION_SIZE] == m_emptyBlock);
 		subTable[loAddress / INSTRUCTION_SIZE] = block;
@@ -71,7 +66,7 @@ public:
 		uint32 loAddress = address & SUBTABLE_MASK;
 		assert(hiAddress < m_subTableCount);
 		auto& subTable = m_blockTable[hiAddress];
-		assert(subTable);
+		assert(subTable != m_emptySubTable);
 		assert(subTable[loAddress / INSTRUCTION_SIZE] != m_emptyBlock);
 		subTable[loAddress / INSTRUCTION_SIZE] = m_emptyBlock;
 	}
@@ -82,12 +77,10 @@ public:
 		uint32 loAddress = address & SUBTABLE_MASK;
 		assert(hiAddress < m_subTableCount);
 		auto& subTable = m_blockTable[hiAddress];
-		if(!subTable) return m_emptyBlock;
 		auto result = subTable[loAddress / INSTRUCTION_SIZE];
 		return result;
 	}
 
-private:
 	enum
 	{
 		SUBTABLE_BITS = 16,
@@ -96,7 +89,17 @@ private:
 		INSTRUCTION_SIZE = 4,
 	};
 
+private:
+	BlockType* CreateSubTable() const
+	{
+		const uint32 subTableSize = SUBTABLE_SIZE / INSTRUCTION_SIZE;
+		auto subTable = new BlockType[subTableSize];
+		std::fill(subTable, subTable + subTableSize, m_emptyBlock);
+		return subTable;
+	}
+
 	BlockType m_emptyBlock = nullptr;
 	BlockType** m_blockTable = nullptr;
+	BlockType* m_emptySubTable = nullptr;
 	uint32 m_subTableCount = 0;
 };

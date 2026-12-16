@@ -94,6 +94,14 @@ void CMA_MIPSIV::Template_Load32Idx(const MemoryAccessIdxTraits& traits)
 		    m_codeGen->PullRel(offsetof(CMIPS, m_State.nGPR[m_nRT].nV[0]));
 	    };
 
+	if(UsesPagedAccess())
+	{
+		ComputeMemAccessAddrNoXlat();
+		m_codeGen->LoadPaged(GetPagedAccess(traits.elementSize));
+		finishLoad();
+		return;
+	}
+
 	bool usePageLookup = (m_pCtx->m_pageLookup != nullptr);
 
 	if(usePageLookup)
@@ -132,6 +140,14 @@ void CMA_MIPSIV::Template_Load32Idx(const MemoryAccessIdxTraits& traits)
 void CMA_MIPSIV::Template_Store32Idx(const MemoryAccessIdxTraits& traits)
 {
 	CheckTLBExceptions(true);
+
+	if(UsesPagedAccess())
+	{
+		ComputeMemAccessAddrNoXlat();
+		m_codeGen->PushRel(offsetof(CMIPS, m_State.nGPR[m_nRT].nV[0]));
+		m_codeGen->StorePaged(GetPagedAccess(traits.elementSize, true));
+		return;
+	}
 
 	bool usePageLookup = (m_pCtx->m_pageLookup != nullptr);
 

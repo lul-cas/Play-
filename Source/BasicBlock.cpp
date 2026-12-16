@@ -1,4 +1,5 @@
 #include "BasicBlock.h"
+#include "BlockLookupTwoWay.h"
 #include "MemStream.h"
 #include "offsetof_def.h"
 #include "MipsJitter.h"
@@ -231,6 +232,8 @@ void CBasicBlock::CompileRange(CMipsJitter* jitter)
 
 	m_context.m_pArch->SetCompileHints(m_blockCompileHints);
 
+	jitter->SetUsesPagedAccess(jitter->GetCodeGen()->SupportsPagedAccess() && CanUsePagedAccess());
+
 	CompileProlog(jitter);
 	jitter->MarkFirstBlockLabel();
 
@@ -268,11 +271,30 @@ void CBasicBlock::CompileProlog(CMipsJitter* jitter)
 
 void CBasicBlock::CompileEpilog(CMipsJitter* jitter, bool loopsOnItself)
 {
-	//Update cycle quota
 	jitter->PushRel(offsetof(CMIPS, m_State.cycleQuota));
 	jitter->PushCst(((m_end - m_begin) / 4) + 1);
 	jitter->Sub();
 	jitter->PullRel(offsetof(CMIPS, m_State.cycleQuota));
+
+	auto branchType = GetBranchType();
+	if(branchType != BRANCH_TYPE_OTHER)
+	{
+		CompileBranchExit(jitter, branchType, loopsOnItself);
+	}
+	else
+	{
+		jitter->PushCst(MIPS_INVALID_PC);
+		jitter->PushRel(offsetof(CMIPS, m_State.nDelayedJumpAddr));
+		jitter->BeginIf(Jitter::CONDITION_NE);
+		{
+			CompileBranchExit(jitter, branchType, loopsOnItself);
+		}
+		jitter->Else();
+		{
+			CompileNextExit(jitter);
+		}
+		jitter->EndIf();
+	}
 
 	jitter->PushRel(offsetof(CMIPS, m_State.cycleQuota));
 	jitter->PushCst(0);
@@ -284,65 +306,139 @@ void CBasicBlock::CompileEpilog(CMipsJitter* jitter, bool loopsOnItself)
 		jitter->PullRel(offsetof(CMIPS, m_State.nHasException));
 	}
 	jitter->EndIf();
+}
 
-	//We probably don't need to pay for this since we know in advance if there's a branch
-	jitter->PushCst(MIPS_INVALID_PC);
+static void BeginIfCanContinue(CMipsJitter* jitter)
+{
+	jitter->PushRel(offsetof(CMIPS, m_State.cycleQuota));
+	jitter->PushCst(0);
+	jitter->Cmp(Jitter::CONDITION_LE);
+	jitter->PushRel(offsetof(CMIPS, m_State.nHasException));
+	jitter->Or();
+
+	jitter->PushCst(0);
+	jitter->BeginIf(Jitter::CONDITION_EQ, Jitter::BRANCH_HINT_LIKELY);
+}
+
+void CBasicBlock::CompileBranchExit(CMipsJitter* jitter, BRANCH_TYPE branchType, bool loopsOnItself)
+{
 	jitter->PushRel(offsetof(CMIPS, m_State.nDelayedJumpAddr));
-	jitter->BeginIf(Jitter::CONDITION_NE);
+	jitter->PullRel(offsetof(CMIPS, m_State.nPC));
+
+	jitter->PushCst(MIPS_INVALID_PC);
+	jitter->PullRel(offsetof(CMIPS, m_State.nDelayedJumpAddr));
+
+	if(loopsOnItself)
 	{
-		jitter->PushRel(offsetof(CMIPS, m_State.nDelayedJumpAddr));
-		jitter->PullRel(offsetof(CMIPS, m_State.nPC));
-
-		jitter->PushCst(MIPS_INVALID_PC);
-		jitter->PullRel(offsetof(CMIPS, m_State.nDelayedJumpAddr));
-
-		if(loopsOnItself)
+		BeginIfCanContinue(jitter);
 		{
-			jitter->PushRel(offsetof(CMIPS, m_State.nHasException));
-			jitter->PushCst(0);
-			jitter->BeginIf(Jitter::CONDITION_EQ);
-			{
-				jitter->Goto(jitter->GetFirstBlockLabel());
-			}
-			jitter->EndIf();
+			jitter->Goto(jitter->GetFirstBlockLabel());
 		}
-		else
-		{
-#if !defined(AOT_BUILD_CACHE) && !defined(BLOCK_TRACE)
-			if(jitter->GetCodeGen()->SupportsExternalJumps())
-			{
-				jitter->PushRel(offsetof(CMIPS, m_State.nHasException));
-				jitter->PushCst(0);
-				jitter->BeginIf(Jitter::CONDITION_EQ);
-				{
-					jitter->JumpToDynamic(reinterpret_cast<void*>(&BranchBlockTrampoline));
-				}
-				jitter->EndIf();
-			}
-#endif
-		}
+		jitter->EndIf();
+		return;
 	}
-	jitter->Else();
-	{
-		jitter->PushRel(offsetof(CMIPS, m_State.nPC));
-		jitter->PushCst(m_end - m_begin + 4);
-		jitter->Add();
-		jitter->PullRel(offsetof(CMIPS, m_State.nPC));
 
 #if !defined(AOT_BUILD_CACHE) && !defined(BLOCK_TRACE)
-		if(jitter->GetCodeGen()->SupportsExternalJumps())
+	if(branchType == BRANCH_TYPE_INDIRECT)
+	{
+		if(!jitter->GetCodeGen()->SupportsIndirectJumps() || !m_context.m_blockLookup) return;
+		BeginIfCanContinue(jitter);
 		{
-			jitter->PushRel(offsetof(CMIPS, m_State.nHasException));
-			jitter->PushCst(0);
-			jitter->BeginIf(Jitter::CONDITION_EQ);
-			{
-				jitter->JumpToDynamic(reinterpret_cast<void*>(&NextBlockTrampoline));
-			}
-			jitter->EndIf();
+			CompileIndirectJump(jitter);
 		}
-#endif
+		jitter->EndIf();
 	}
-	jitter->EndIf();
+	else if(jitter->GetCodeGen()->SupportsExternalJumps())
+	{
+		BeginIfCanContinue(jitter);
+		{
+			jitter->JumpToDynamic(reinterpret_cast<void*>(&BranchBlockTrampoline));
+		}
+		jitter->EndIf();
+	}
+#endif
+}
+
+void CBasicBlock::CompileNextExit(CMipsJitter* jitter)
+{
+	jitter->PushRel(offsetof(CMIPS, m_State.nPC));
+	jitter->PushCst(m_end - m_begin + 4);
+	jitter->Add();
+	jitter->PullRel(offsetof(CMIPS, m_State.nPC));
+
+#if !defined(AOT_BUILD_CACHE) && !defined(BLOCK_TRACE)
+	if(jitter->GetCodeGen()->SupportsExternalJumps())
+	{
+		BeginIfCanContinue(jitter);
+		{
+			jitter->JumpToDynamic(reinterpret_cast<void*>(&NextBlockTrampoline));
+		}
+		jitter->EndIf();
+	}
+#endif
+}
+
+void CBasicBlock::CompileIndirectJump(CMipsJitter* jitter)
+{
+	jitter->PushRelRef(offsetof(CMIPS, m_blockLookup));
+
+	jitter->PushRel(offsetof(CMIPS, m_State.nPC));
+	jitter->PushCst(m_context.m_blockLookupMask);
+	jitter->And();
+	jitter->Srl(BlockLookupTwoWay::SUBTABLE_BITS);
+	jitter->LoadRefFromRefIdx();
+
+	jitter->PushRel(offsetof(CMIPS, m_State.nPC));
+	jitter->PushCst(BlockLookupTwoWay::SUBTABLE_MASK);
+	jitter->And();
+	jitter->Srl(2);
+	jitter->LoadRefFromRefIdx();
+
+	jitter->PushCst(offsetof(CBasicBlock, m_function) + CMemoryFunction::GetCodeOffset());
+	jitter->AddRef();
+	jitter->LoadRefFromRef();
+
+	jitter->JumpToRef();
+}
+
+CBasicBlock::BRANCH_TYPE CBasicBlock::GetBranchType() const
+{
+	if((m_category != BLOCK_CATEGORY_PS2_EE) && (m_category != BLOCK_CATEGORY_PS2_IOP)) return BRANCH_TYPE_OTHER;
+
+	const auto isBranch =
+	    [&](uint32 address) {
+		    uint32 opcode = m_context.m_pMemoryMap->GetInstruction(address);
+		    return m_context.m_pArch->IsInstructionBranch(&m_context, address, opcode) == MIPS_BRANCH_NORMAL;
+	    };
+	uint32 branchAddress = m_end;
+	if((m_begin != m_end) && isBranch(m_end - 4))
+	{
+		branchAddress = m_end - 4;
+	}
+	else if(!isBranch(m_end))
+	{
+		return BRANCH_TYPE_OTHER;
+	}
+
+	uint32 opcode = m_context.m_pMemoryMap->GetInstruction(branchAddress);
+	uint32 operation = opcode >> 26;
+	uint32 rs = (opcode >> 21) & 0x1F;
+	uint32 rt = (opcode >> 16) & 0x1F;
+	if((operation == 0x02) || (operation == 0x03)) return BRANCH_TYPE_ALWAYS;
+	if((operation == 0x04) && (rs == rt)) return BRANCH_TYPE_ALWAYS;
+	if(operation == 0x00) return BRANCH_TYPE_INDIRECT;
+	return BRANCH_TYPE_OTHER;
+}
+
+bool CBasicBlock::CanUsePagedAccess() const
+{
+	if((m_category != BLOCK_CATEGORY_PS2_EE) && (m_category != BLOCK_CATEGORY_PS2_IOP)) return false;
+	for(uint32 address = m_begin; address <= m_end; address += 4)
+	{
+		uint32 operation = m_context.m_pMemoryMap->GetInstruction(address) >> 26;
+		if(operation == 0x10) return false;
+	}
+	return true;
 }
 
 void CBasicBlock::Execute()

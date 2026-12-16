@@ -166,6 +166,43 @@ void CMIPSInstructionFactory::ComputeMemAccessPageRef(bool isWrite)
 	m_codeGen->LoadRefFromRefIdx();
 }
 
+bool CMIPSInstructionFactory::UsesPagedAccess() const
+{
+	return m_codeGen->UsesPagedAccess() && (m_pCtx->m_pageLookup != nullptr);
+}
+
+const Jitter::PAGED_ACCESS* CMIPSInstructionFactory::GetPagedAccess(uint32 accessSize, bool isWrite)
+{
+	const auto makeAccess =
+	    [](uint32 size, size_t lookupOffset, auto function) {
+		    Jitter::PAGED_ACCESS access;
+		    access.lookupOffset = static_cast<uint32>(lookupOffset);
+		    access.pageSize = MIPS_PAGE_SIZE;
+		    access.accessSize = size;
+		    access.function = reinterpret_cast<uintptr_t>(function);
+		    access.scratchOffset = static_cast<uint32>(offsetof(CMIPS, m_pagedAccessScratch));
+		    return access;
+	    };
+	static const Jitter::PAGED_ACCESS loads[] =
+	    {
+	        makeAccess(1, offsetof(CMIPS, m_pageLookup), &MemoryUtils_GetByteProxy),
+	        makeAccess(2, offsetof(CMIPS, m_pageLookup), &MemoryUtils_GetHalfProxy),
+	        makeAccess(4, offsetof(CMIPS, m_pageLookup), &MemoryUtils_GetWordProxy),
+	        makeAccess(8, offsetof(CMIPS, m_pageLookup), &MemoryUtils_GetDoubleProxy),
+	        makeAccess(16, offsetof(CMIPS, m_pageLookup), &MemoryUtils_GetQuadProxy),
+	    };
+	static const Jitter::PAGED_ACCESS stores[] =
+	    {
+	        makeAccess(1, offsetof(CMIPS, m_writePageLookup), &MemoryUtils_SetByteProxy),
+	        makeAccess(2, offsetof(CMIPS, m_writePageLookup), &MemoryUtils_SetHalfProxy),
+	        makeAccess(4, offsetof(CMIPS, m_writePageLookup), &MemoryUtils_SetWordProxy),
+	        makeAccess(8, offsetof(CMIPS, m_writePageLookup), &MemoryUtils_SetDoubleProxy),
+	        makeAccess(16, offsetof(CMIPS, m_writePageLookup), &MemoryUtils_SetQuadProxy),
+	    };
+	auto index = Framework::GetPowerOf2(accessSize);
+	return isWrite ? &stores[index] : &loads[index];
+}
+
 void CMIPSInstructionFactory::LoadQuadByWords(size_t offset)
 {
 	ComputeMemAccessAddrNoXlat();
@@ -208,17 +245,13 @@ void CMIPSInstructionFactory::Branch(Jitter::CONDITION condition)
 {
 	uint16 nImmediate = (uint16)(m_nOpcode & 0xFFFF);
 
+	m_codeGen->Cmp(condition);
+	m_codeGen->PushRel(offsetof(CMIPS, m_State.nPC));
+	m_codeGen->PushCst((m_instrPosition + 4) + CMIPS::GetBranch(nImmediate));
+	m_codeGen->Add();
 	m_codeGen->PushCst(MIPS_INVALID_PC);
+	m_codeGen->Select();
 	m_codeGen->PullRel(offsetof(CMIPS, m_State.nDelayedJumpAddr));
-
-	m_codeGen->BeginIf(condition);
-	{
-		m_codeGen->PushRel(offsetof(CMIPS, m_State.nPC));
-		m_codeGen->PushCst((m_instrPosition + 4) + CMIPS::GetBranch(nImmediate));
-		m_codeGen->Add();
-		m_codeGen->PullRel(offsetof(CMIPS, m_State.nDelayedJumpAddr));
-	}
-	m_codeGen->EndIf();
 }
 
 void CMIPSInstructionFactory::BranchLikely(Jitter::CONDITION condition)

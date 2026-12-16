@@ -32,6 +32,8 @@ protected:
 	void ComputeMemAccessAddrNoXlat();
 	void ComputeMemAccessRefIdx(uint32, bool = false);
 	void ComputeMemAccessPageRef(bool = false);
+	bool UsesPagedAccess() const;
+	static const Jitter::PAGED_ACCESS* GetPagedAccess(uint32, bool = false);
 	void LoadQuadByWords(size_t);
 	void StoreQuadByWords(size_t);
 

@@ -80,6 +80,14 @@ void CCOP_VU::LQC2()
 {
 	if(m_nFT == 0) return;
 
+	if(UsesPagedAccess())
+	{
+		ComputeMemAccessAddrNoXlat();
+		m_codeGen->LoadPaged(GetPagedAccess(0x10));
+		m_codeGen->MD_PullRel(offsetof(CMIPS, m_State.nCOP2[m_nFT]));
+		return;
+	}
+
 	ComputeMemAccessPageRef();
 
 	m_codeGen->PushCst(0);
@@ -114,6 +122,14 @@ void CCOP_VU::LQC2()
 //3E
 void CCOP_VU::SQC2()
 {
+	if(UsesPagedAccess())
+	{
+		ComputeMemAccessAddrNoXlat();
+		m_codeGen->MD_PushRel(offsetof(CMIPS, m_State.nCOP2[m_nFT]));
+		m_codeGen->StorePaged(GetPagedAccess(0x10, true));
+		return;
+	}
+
 	ComputeMemAccessPageRef(true);
 
 	m_codeGen->PushCst(0);

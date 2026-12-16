@@ -15,6 +15,9 @@ public:
 
 	void SetVariableAsConstant(size_t, uint32);
 
+	bool UsesPagedAccess() const;
+	void SetUsesPagedAccess(bool);
+
 	LABEL GetFirstBlockLabel();
 	LABEL GetLastBlockLabel();
 
@@ -36,4 +39,5 @@ private:
 	VariableStatusMap m_variableStatus;
 	LABEL m_firstBlockLabel = -1;
 	LABEL m_lastBlockLabel = -1;
+	bool m_usesPagedAccess = false;
 };

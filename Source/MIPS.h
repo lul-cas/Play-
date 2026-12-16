@@ -174,6 +174,10 @@ public:
 	void* m_vuMem = nullptr;
 	void** m_pageLookup = nullptr;
 	void** m_writePageLookup = nullptr;
+	uint128 m_pagedAccessScratch = {};
+
+	void* m_blockLookup = nullptr;
+	uint32 m_blockLookupMask = 0;
 
 	std::function<void(CMIPS*)> m_emptyBlockHandler;
 

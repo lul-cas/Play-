@@ -47,6 +47,8 @@ CEeExecutor::CEeExecutor(CMIPS& context, uint8* ram)
     , m_ram(ram)
 {
 	m_pageSize = framework_getpagesize();
+	m_context.m_blockLookup = m_blockLookup.GetTable();
+	m_context.m_blockLookupMask = m_addressMask;
 #ifdef __EMSCRIPTEN__
 	m_context.EnablePageProtection();
 #endif
