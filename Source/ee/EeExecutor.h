@@ -43,7 +43,11 @@ public:
 
 	BasicBlockPtr BlockFactory(CMIPS&, uint32, uint32) override;
 
+	void CacheBlocksInRange(uint32, uint32, uint32, uint32);
+
 private:
+	CachedBlockKey GetBlockKey(uint32, uint32) const;
+
 	typedef std::multimap<CachedBlockKey, BasicBlockPtr> CachedBlockMap;
 	CachedBlockMap m_cachedBlocks;
 

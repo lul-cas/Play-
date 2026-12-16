@@ -2,6 +2,7 @@
 #include "WasmFunctions.h"
 #include "PS2VM_Preferences.h"
 #include "AppConfig.h"
+#include "ee/EeExecutor.h"
 
 void CPs2VmJs::CreateVM()
 {
@@ -27,6 +28,15 @@ void CPs2VmJs::SelectVu1Threaded(bool threaded)
 void CPs2VmJs::SelectMinDrawInterval(uint32 vblankCount)
 {
 	m_mailBox.SendCall([this, vblankCount]() { m_ee->SetMinDrawInterval(vblankCount); });
+}
+
+void CPs2VmJs::CacheBlocks(uint32 codeStart, uint32 codeEnd)
+{
+	m_mailBox.SendCall([this, codeStart, codeEnd]() {
+		auto [dataStart, dataEnd] = m_ee->m_os->GetExecutableRange();
+		static_cast<CEeExecutor*>(m_ee->m_EE.m_executor.get())->CacheBlocksInRange(codeStart, codeEnd, dataStart, dataEnd);
+		printf("Cached blocks from 0x%08X to 0x%08X.\r\n", codeStart, codeEnd);
+	});
 }
 
 void CPs2VmJs::ResetForBoot()

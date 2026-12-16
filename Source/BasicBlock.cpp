@@ -90,26 +90,43 @@ void CBasicBlock::SetAotBlockOutputStream(Framework::CStdStream* outputStream)
 
 #endif
 
+Framework::CMemStream CBasicBlock::GenerateCode()
+{
+	static thread_local CMipsJitter* jitter = nullptr;
+	if(jitter == nullptr)
+	{
+		Jitter::CCodeGen* codeGen = Jitter::CreateCodeGen();
+		jitter = new CMipsJitter(codeGen);
+	}
+
+	Framework::CMemStream stream;
+	jitter->GetCodeGen()->SetExternalSymbolReferencedHandler([&](auto symbol, auto offset, auto refType) { this->HandleExternalFunctionReference(symbol, offset, refType); });
+	jitter->SetStream(&stream);
+	jitter->Begin();
+	CompileRange(jitter);
+	jitter->End();
+	return stream;
+}
+
+void CBasicBlock::CompileToCache(const AOT_BLOCK_KEY& key)
+{
+#ifdef __EMSCRIPTEN__
+	auto& blockCache = CBlockCache::GetInstance();
+	if(blockCache.Contains(key))
+	{
+		blockCache.StoreRepeated(key);
+		return;
+	}
+	auto stream = GenerateCode();
+	blockCache.Store(key, {stream.GetBuffer(), stream.GetSize()}, m_linkBlockTrampolineOffset);
+#endif
+}
+
 void CBasicBlock::Compile()
 {
 #ifndef AOT_USE_CACHE
 
-	Framework::CMemStream stream;
-	{
-		static thread_local CMipsJitter* jitter = nullptr;
-		if(jitter == nullptr)
-		{
-			Jitter::CCodeGen* codeGen = Jitter::CreateCodeGen();
-			jitter = new CMipsJitter(codeGen);
-		}
-
-		jitter->GetCodeGen()->SetExternalSymbolReferencedHandler([&](auto symbol, auto offset, auto refType) { this->HandleExternalFunctionReference(symbol, offset, refType); });
-		jitter->SetStream(&stream);
-		jitter->Begin();
-		CompileRange(jitter);
-		jitter->End();
-	}
-
+	auto stream = GenerateCode();
 	m_function = CMemoryFunction(stream.GetBuffer(), stream.GetSize());
 
 #ifdef VTUNE_ENABLED
@@ -625,7 +642,7 @@ bool CBasicBlock::LoadCachedFunction(const AOT_BLOCK_KEY& key)
 void CBasicBlock::StoreCachedFunction(const AOT_BLOCK_KEY& key) const
 {
 #ifdef __EMSCRIPTEN__
-	CBlockCache::GetInstance().Store(key, m_function, m_linkBlockTrampolineOffset);
+	CBlockCache::GetInstance().Store(key, m_function.GetModule(), m_linkBlockTrampolineOffset);
 #endif
 }
 

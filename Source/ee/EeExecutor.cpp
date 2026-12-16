@@ -190,18 +190,9 @@ bool CEeExecutor::HasCodeInRange(uint32 address, uint32 size) const
 #endif
 }
 
-BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end)
+CEeExecutor::CachedBlockKey CEeExecutor::GetBlockKey(uint32 start, uint32 end) const
 {
 	uint32 blockSize = (end - start) + 4;
-
-	//Kernel area is below 0x100000 and isn't protected. Some games will write code in there
-	//but it is safe to assume that it won't change (code writes some data just besides itself
-	//so it keeps generating exceptions, making the game slower)
-	if(start >= 0x100000 && start < PS2::EE_RAM_SIZE)
-	{
-		SetMemoryProtected(m_ram + start, blockSize, true);
-	}
-
 	auto blockMemory = reinterpret_cast<uint32*>(alloca(blockSize));
 	for(uint32 address = start; address <= end; address += 4)
 	{
@@ -214,7 +205,62 @@ BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end
 	uint128 hash;
 	memcpy(&hash, &xxHash, sizeof(xxHash));
 	static_assert(sizeof(hash) == sizeof(xxHash));
-	auto blockKey = std::make_pair(hash, blockSize);
+	return std::make_pair(hash, blockSize);
+}
+
+void CEeExecutor::CacheBlocksInRange(uint32 codeStart, uint32 codeEnd, uint32 dataStart, uint32 dataEnd)
+{
+	std::set<uint32> blockStarts;
+	std::vector<uint32> pendingStarts;
+	const auto addBlockStart =
+	    [&](uint32 address) {
+		    if((address < codeStart) || (address >= codeEnd) || ((address & 3) != 0)) return;
+		    if(!blockStarts.insert(address).second) return;
+		    pendingStarts.push_back(address);
+	    };
+
+	addBlockStart(codeStart);
+	for(uint32 address = dataStart; address < dataEnd; address += 4)
+	{
+		addBlockStart(m_context.m_pMemoryMap->GetInstruction(address));
+	}
+
+	while(!pendingStarts.empty())
+	{
+		uint32 start = pendingStarts.back();
+		pendingStarts.pop_back();
+		auto extent = GetBlockExtent(start);
+		addBlockStart(extent.endAddress + 4);
+		addBlockStart(extent.branchAddress);
+		uint32 firstInstruction = start;
+		while((firstInstruction < codeEnd) && (m_context.m_pMemoryMap->GetInstruction(firstInstruction) == 0))
+		{
+			firstInstruction += 4;
+		}
+		addBlockStart(firstInstruction);
+	}
+
+	for(uint32 start : blockStarts)
+	{
+		uint32 end = GetBlockExtent(start).endAddress;
+		auto [hash, blockSize] = GetBlockKey(start, end);
+		CEeBasicBlock(m_context, start, end, m_blockCategory).CompileToCache({m_blockCategory, hash, blockSize});
+	}
+}
+
+BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end)
+{
+	uint32 blockSize = (end - start) + 4;
+
+	//Kernel area is below 0x100000 and isn't protected. Some games will write code in there
+	//but it is safe to assume that it won't change (code writes some data just besides itself
+	//so it keeps generating exceptions, making the game slower)
+	if(start >= 0x100000 && start < PS2::EE_RAM_SIZE)
+	{
+		SetMemoryProtected(m_ram + start, blockSize, true);
+	}
+
+	auto blockKey = GetBlockKey(start, end);
 
 	bool hasBreakpoint = m_context.HasBreakpointInRange(start, end);
 
@@ -253,7 +299,7 @@ BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end
 			}
 		}
 		auto result = std::make_shared<CEeBasicBlock>(context, start, end, m_blockCategory);
-		AOT_BLOCK_KEY cacheKey = {m_blockCategory, hash, blockSize};
+		AOT_BLOCK_KEY cacheKey = {m_blockCategory, blockKey.first, blockSize};
 		if(!result->LoadCachedFunction(cacheKey))
 		{
 			if(beginBlockIterator != endBlockIterator)

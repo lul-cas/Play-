@@ -2,6 +2,7 @@
 
 #include "MIPS.h"
 #include "MemoryFunction.h"
+#include "MemStream.h"
 #ifdef BLOCK_TRACE
 #include <functional>
 #endif
@@ -87,6 +88,7 @@ public:
 	static void SetTraceHandler(TraceHandler);
 #endif
 	void Compile();
+	void CompileToCache(const AOT_BLOCK_KEY&);
 	virtual void CompileRange(CMipsJitter*);
 
 	void AddBlockCompileHints(uint32);
@@ -133,6 +135,7 @@ private:
 		BRANCH_TYPE_INDIRECT,
 	};
 
+	Framework::CMemStream GenerateCode();
 	BRANCH_TYPE GetBranchType() const;
 	bool CanUsePagedAccess() const;
 	void CompileBranchExit(CMipsJitter*, BRANCH_TYPE, bool);

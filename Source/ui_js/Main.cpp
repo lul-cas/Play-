@@ -216,6 +216,11 @@ void loadBlocks(emscripten::val records)
 	CBlockCache::GetInstance().Load(emscripten::convertJSArrayToNumberVector<uint8>(records));
 }
 
+void cacheBlocks(uint32 codeStart, uint32 codeEnd)
+{
+	g_virtualMachine->CacheBlocks(codeStart, codeEnd);
+}
+
 emscripten::val takeNewBlocks()
 {
 	return toUint8Array(CBlockCache::GetInstance().TakeNewRecords());
@@ -266,6 +271,7 @@ EMSCRIPTEN_BINDINGS(Play)
 	function("setMinDrawInterval", &setMinDrawInterval);
 	function("setVu1Threaded", &setVu1Threaded);
 	function("loadBlocks", &loadBlocks);
+	function("cacheBlocks", &cacheBlocks);
 	function("takeNewBlocks", &takeNewBlocks);
 	function("getAudioStats", &getAudioStats);
 	function("getFrames", &getFrames);

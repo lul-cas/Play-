@@ -12,6 +12,7 @@ public:
 	void SelectEeFrequencyScale(uint32, uint32);
 	void SelectVu1Threaded(bool);
 	void SelectMinDrawInterval(uint32);
+	void CacheBlocks(uint32, uint32);
 
 private:
 	void ResetForBoot();

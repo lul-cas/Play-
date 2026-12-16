@@ -32,7 +32,11 @@ void CBlockCache::Load(ByteArray records)
 			std::copy(std::begin(record.linkOffsets), std::end(record.linkOffsets), entry.linkOffsets);
 			position += record.moduleSize;
 		}
-		assert(entry.module.size != 0);
+		if(entry.module.size == 0)
+		{
+			domain.entries.erase(entryIterator);
+			continue;
+		}
 		entry.recordedInstances++;
 
 		if(domain.groups.empty() || (domain.groups.back().entries.size() == GROUP_SIZE))
@@ -84,10 +88,20 @@ bool CBlockCache::Fetch(const AOT_BLOCK_KEY& key, CMemoryFunction& function, uin
 	return true;
 }
 
-void CBlockCache::Store(const AOT_BLOCK_KEY& key, const CMemoryFunction& function, const uint32* linkOffsets)
+bool CBlockCache::Contains(const AOT_BLOCK_KEY& key)
+{
+	return GetDomain(key.category).entries.count(key) != 0;
+}
+
+void CBlockCache::StoreRepeated(const AOT_BLOCK_KEY& key)
+{
+	GetDomain(key.category).entries.at(key).recordedInstances++;
+	AppendRecord(RECORD{key}, nullptr);
+}
+
+void CBlockCache::Store(const AOT_BLOCK_KEY& key, const CMemoryFunction::MODULE& module, const uint32* linkOffsets)
 {
 	auto& domain = GetDomain(key.category);
-	auto module = function.GetModule();
 	const auto& storedModule = domain.modules.emplace_back(module.data, module.data + module.size);
 
 	auto& entry = domain.entries[key];

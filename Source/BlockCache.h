@@ -17,7 +17,9 @@ public:
 	ByteArray TakeNewRecords();
 
 	bool Fetch(const AOT_BLOCK_KEY&, CMemoryFunction&, uint32*);
-	void Store(const AOT_BLOCK_KEY&, const CMemoryFunction&, const uint32*);
+	bool Contains(const AOT_BLOCK_KEY&);
+	void Store(const AOT_BLOCK_KEY&, const CMemoryFunction::MODULE&, const uint32*);
+	void StoreRepeated(const AOT_BLOCK_KEY&);
 	void ResetDomain(uint32);
 
 private:

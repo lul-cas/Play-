@@ -210,38 +210,50 @@ protected:
 		}
 	}
 
-	virtual void PartitionFunction(uint32 startAddress)
+	struct BLOCK_EXTENT
 	{
-		uint32 endAddress = startAddress + MAX_BLOCK_SIZE;
+		uint32 endAddress = 0;
 		uint32 branchAddress = MIPS_INVALID_PC;
-		for(uint32 address = startAddress; address < endAddress; address += 4)
+	};
+
+	BLOCK_EXTENT GetBlockExtent(uint32 startAddress) const
+	{
+		BLOCK_EXTENT extent;
+		extent.endAddress = startAddress + MAX_BLOCK_SIZE;
+		for(uint32 address = startAddress; address < extent.endAddress; address += 4)
 		{
 			uint32 opcode = m_context.m_pMemoryMap->GetInstruction(address);
 			auto branchType = m_context.m_pArch->IsInstructionBranch(&m_context, address, opcode);
 			if(branchType == MIPS_BRANCH_NORMAL)
 			{
-				branchAddress = m_context.m_pArch->GetInstructionEffectiveAddress(&m_context, address, opcode);
-				endAddress = address + 4;
+				extent.branchAddress = m_context.m_pArch->GetInstructionEffectiveAddress(&m_context, address, opcode);
+				extent.endAddress = address + 4;
 				//Check if the instruction in the delay slot (at address + 4) is a branch
 				//If it is, don't include it in this block. This will make the behavior coherent between linked and non-linked blocks.
 				//Branch instructions don't modify registers, it should be ok not to execute them if they are in a delay slot
 				{
-					uint32 endOpcode = m_context.m_pMemoryMap->GetInstruction(endAddress);
-					auto endBranchType = m_context.m_pArch->IsInstructionBranch(&m_context, endAddress, endOpcode);
+					uint32 endOpcode = m_context.m_pMemoryMap->GetInstruction(extent.endAddress);
+					auto endBranchType = m_context.m_pArch->IsInstructionBranch(&m_context, extent.endAddress, endOpcode);
 					if(endBranchType == MIPS_BRANCH_NORMAL)
 					{
-						endAddress = address;
+						extent.endAddress = address;
 					}
 				}
 				break;
 			}
 			else if(branchType == MIPS_BRANCH_NODELAY)
 			{
-				endAddress = address;
+				extent.endAddress = address;
 				break;
 			}
 		}
-		assert((endAddress - startAddress) <= MAX_BLOCK_SIZE);
+		assert((extent.endAddress - startAddress) <= MAX_BLOCK_SIZE);
+		return extent;
+	}
+
+	virtual void PartitionFunction(uint32 startAddress)
+	{
+		auto [endAddress, branchAddress] = GetBlockExtent(startAddress);
 		assert(endAddress <= m_maxAddress);
 		CreateBlock(startAddress, endAddress);
 		auto block = FindBlockStartingAt(startAddress);
