@@ -32,14 +32,6 @@ if(NOT TARGET gsh_opengl)
 endif()
 list(APPEND UI_JS_PROJECT_LIBS gsh_opengl)
 
-if(NOT TARGET sh_openal)
-	add_subdirectory(
-		${CMAKE_CURRENT_SOURCE_DIR}/../sound/SH_OpenAL
-		${CMAKE_CURRENT_BINARY_DIR}/SH_OpenAL
-	)
-endif()
-list(APPEND UI_JS_PROJECT_LIBS sh_openal)
-
 add_executable(Play
 	GlStateFilter.cpp
 	GSH_OpenGLJs.cpp
@@ -49,6 +41,8 @@ add_executable(Play
 	Main.cpp
 	Ps2VmJs.cpp
 	Ps2VmJs.h
+	SH_AudioWorklet.cpp
+	SH_AudioWorklet.h
 	WasmFunctions.cpp
 	WasmFunctions.h
 )

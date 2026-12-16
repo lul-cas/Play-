@@ -4,17 +4,20 @@
 #include <emscripten/bind.h>
 #include "Ps2VmJs.h"
 #include "GSH_OpenGLJs.h"
-#include "sound/SH_OpenAL/SH_OpenALProxy.h"
+#include "SH_AudioWorklet.h"
 #include "input/PH_GenericInput.h"
 #include "InputProviderEmscripten.h"
 #include "ui_shared/StatsManager.h"
+#include "AppConfig.h"
 #include "DefaultAppConfig.h"
+#include "PS2VM_Preferences.h"
 #include "BlockCache.h"
+
+static const int SPU_BLOCK_COUNT = 5;
 
 CPs2VmJs* g_virtualMachine = nullptr;
 CGSHandler::NewFrameEvent::Connection g_gsNewFrameConnection;
 std::shared_ptr<CInputProviderEmscripten> g_inputProvider;
-CSH_OpenAL* g_soundHandler = nullptr;
 
 int main(int argc, const char** argv)
 {
@@ -65,6 +68,7 @@ extern "C" void initVm()
 		Module["presentFrame"] = (bitmap) => context.transferFromImageBitmap(bitmap);
 	});
 
+	CAppConfig::GetInstance().RegisterPreferenceInteger(PREF_AUDIO_SPUBLOCKCOUNT, SPU_BLOCK_COUNT);
 	g_virtualMachine = new CPs2VmJs();
 	g_virtualMachine->Initialize();
 
@@ -108,10 +112,8 @@ extern "C" void initVm()
 		                                       CInputProviderEmscripten::MakeBindingTarget("KeyK"));
 	}
 
-	{
-		g_soundHandler = new CSH_OpenAL();
-		g_virtualMachine->CreateSoundHandler(CSH_OpenALProxy::GetFactoryFunction(g_soundHandler));
-	}
+	CSH_AudioWorklet::Start();
+	g_virtualMachine->CreateSoundHandler(CSH_AudioWorklet::GetFactoryFunction());
 
 	EMSCRIPTEN_RESULT result = EMSCRIPTEN_RESULT_SUCCESS;
 
@@ -177,6 +179,16 @@ emscripten::val takeNewBlocks()
 	return toUint8Array(CBlockCache::GetInstance().TakeNewRecords());
 }
 
+emscripten::val getAudioStats()
+{
+	auto stats = CSH_AudioWorklet::GetStats();
+	auto result = emscripten::val::object();
+	result.set("underruns", stats.underrunCount);
+	result.set("droppedFrames", stats.droppedFrameCount);
+	result.set("bufferedFrames", stats.bufferedFrames);
+	return result;
+}
+
 int getFrames()
 {
 	return CStatsManager::GetInstance().GetFrames();
@@ -211,6 +223,7 @@ EMSCRIPTEN_BINDINGS(Play)
 	function("setVu1Threaded", &setVu1Threaded);
 	function("loadBlocks", &loadBlocks);
 	function("takeNewBlocks", &takeNewBlocks);
+	function("getAudioStats", &getAudioStats);
 	function("getFrames", &getFrames);
 	function("clearStats", &clearStats);
 	function("requestCapture", &requestCapture);
