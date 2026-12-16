@@ -121,11 +121,11 @@ namespace Jitter
 
 		//SHIFT64
 		template <typename>
-		void Emit_Shift64_RelRelReg(const STATEMENT&);
+		void Emit_Shift64_MemMemReg(const STATEMENT&);
 		template <typename>
-		void Emit_Shift64_RelRelMem(const STATEMENT&);
+		void Emit_Shift64_MemMemMem(const STATEMENT&);
 		template <typename>
-		void Emit_Shift64_RelRelCst(const STATEMENT&);
+		void Emit_Shift64_MemMemCst(const STATEMENT&);
 
 		//CMP
 		void Emit_Cmp_VarVarVar(const STATEMENT&);

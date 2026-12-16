@@ -35,6 +35,8 @@ private:
 
 		uint64 resultShlVar0;
 		uint64 resultShlVar1;
+
+		uint64 resultChained;
 	};
 
 	CONTEXT m_context;

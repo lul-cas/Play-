@@ -38,6 +38,10 @@ void CShift64Test::Run()
 
 	TEST_VERIFY(m_context.resultShlVar0 == static_cast<uint64>(CONSTANT_1) << static_cast<uint32>(m_shiftAmount & 0x3F));
 	TEST_VERIFY(m_context.resultShlVar1 == static_cast<uint64>(CONSTANT_2) << static_cast<uint32>(m_shiftAmount & 0x3F));
+
+	uint64 expectedChained = (static_cast<uint64>(CONSTANT_1) << static_cast<uint32>(m_shiftAmount & 0x3F)) >> 8;
+	expectedChained = static_cast<uint64>(static_cast<int64>(expectedChained << 8) >> static_cast<int32>(m_shiftAmount & 0x3F));
+	TEST_VERIFY(m_context.resultChained == expectedChained);
 }
 
 void CShift64Test::Compile(Jitter::CJitter& jitter)
@@ -112,6 +116,15 @@ void CShift64Test::Compile(Jitter::CJitter& jitter)
 		jitter.PushRel(offsetof(CONTEXT, shiftAmount));
 		jitter.Shl64();
 		jitter.PullRel64(offsetof(CONTEXT, resultShlVar1));
+
+		jitter.PushRel64(offsetof(CONTEXT, value0));
+		jitter.PushRel(offsetof(CONTEXT, shiftAmount));
+		jitter.Shl64();
+		jitter.Srl64(8);
+		jitter.Shl64(8);
+		jitter.PushRel(offsetof(CONTEXT, shiftAmount));
+		jitter.Sra64();
+		jitter.PullRel64(offsetof(CONTEXT, resultChained));
 	}
 	jitter.End();
 
