@@ -4,6 +4,7 @@
 
 #if defined(__EMSCRIPTEN__)
 #include <memory>
+#include <vector>
 #endif
 
 class CMemoryFunction
@@ -36,6 +37,17 @@ public:
 	void EndModify();
 
 	CMemoryFunction CreateInstance();
+
+#if defined(__EMSCRIPTEN__)
+	struct MODULE
+	{
+		const uint8* data = nullptr;
+		size_t size = 0;
+	};
+
+	MODULE GetModule() const;
+	static std::vector<CMemoryFunction> CreateInstances(const std::vector<MODULE>&);
+#endif
 
 private:
 	void ClearCache();

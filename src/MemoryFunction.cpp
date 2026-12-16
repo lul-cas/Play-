@@ -62,6 +62,10 @@ EM_JS(int, WasmCreateFunction, (const void* code, size_t size, uint32* links),
 	});
 	return addFunction(moduleInstance.exports.codeGenFunc, 'vi');
 });
+EM_JS(int, WasmReserveFunctions, (int count),
+{
+	return wasmTable.grow(count);
+});
 EM_JS(void, WasmReplaceFunctions, (const void* code, size_t size),
 {
 	let module = new WebAssembly.Module(HEAPU8.subarray(code, code + size));
@@ -86,8 +90,14 @@ struct CMemoryFunction::WASM_FUNCTION
 		pendingFunctions.push_back(this);
 		if(pendingFunctions.size() == MERGE_THRESHOLD)
 		{
-			MergePendingFunctions();
+			MergeFunctions(std::exchange(pendingFunctions, {}));
 		}
+	}
+
+	WASM_FUNCTION(const MODULE& module, int32 id)
+	    : module(module.data, module.data + module.size)
+	    , id(id)
+	{
 	}
 
 	~WASM_FUNCTION()
@@ -100,10 +110,10 @@ struct CMemoryFunction::WASM_FUNCTION
 		}
 	}
 
-	static void MergePendingFunctions()
+	static void MergeFunctions(const std::vector<WASM_FUNCTION*>& functions)
 	{
 		std::vector<CWasmModuleBuilder::MERGED_FUNCTION> mergedFunctions;
-		for(const auto& function : pendingFunctions)
+		for(const auto& function : functions)
 		{
 			CWasmModuleBuilder::MERGED_FUNCTION mergedFunction;
 			mergedFunction.module = function->module.data();
@@ -112,7 +122,6 @@ struct CMemoryFunction::WASM_FUNCTION
 			mergedFunction.linksAddress = reinterpret_cast<uint32>(function->links);
 			mergedFunctions.push_back(mergedFunction);
 		}
-		pendingFunctions.clear();
 
 		Framework::CMemStream stream;
 		CWasmModuleBuilder moduleBuilder;
@@ -191,6 +200,12 @@ CMemoryFunction::CMemoryFunction(const void* code, size_t size)
 #if !defined(MEMFUNC_USE_WASM)
 	assert((reinterpret_cast<uintptr_t>(m_code) & (BLOCK_ALIGN - 1)) == 0);
 #endif
+}
+
+CMemoryFunction::CMemoryFunction(CMemoryFunction&& rhs)
+    : CMemoryFunction()
+{
+	(*this) = std::move(rhs);
 }
 
 CMemoryFunction::~CMemoryFunction()
@@ -298,3 +313,29 @@ CMemoryFunction CMemoryFunction::CreateInstance()
 	return CMemoryFunction(GetCode(), GetSize());
 #endif
 }
+
+#if defined(MEMFUNC_USE_WASM)
+
+CMemoryFunction::MODULE CMemoryFunction::GetModule() const
+{
+	return {m_wasmFunction->module.data(), m_wasmFunction->module.size()};
+}
+
+std::vector<CMemoryFunction> CMemoryFunction::CreateInstances(const std::vector<MODULE>& modules)
+{
+	int32 id = WasmReserveFunctions(static_cast<int>(modules.size()));
+	std::vector<CMemoryFunction> instances(modules.size());
+	std::vector<WASM_FUNCTION*> functions;
+	for(size_t i = 0; i < modules.size(); i++)
+	{
+		auto& instance = instances[i];
+		instance.m_wasmFunction = std::make_unique<WASM_FUNCTION>(modules[i], id + static_cast<int32>(i));
+		instance.m_code = reinterpret_cast<void*>(instance.m_wasmFunction->id);
+		instance.m_size = modules[i].size;
+		functions.push_back(instance.m_wasmFunction.get());
+	}
+	WASM_FUNCTION::MergeFunctions(functions);
+	return instances;
+}
+
+#endif
