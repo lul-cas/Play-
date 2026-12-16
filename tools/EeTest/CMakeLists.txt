@@ -19,11 +19,13 @@ add_executable(EeTest
 	FloatToIntTest.cpp
 	Main.cpp
 	TestVm.cpp
+	TlbTest.cpp
 	UnalignedAccessTest.cpp
 
 	FloatToIntTest.h
 	Test.h
 	TestVm.h
+	TlbTest.h
 	UnalignedAccessTest.h
 )
 target_link_libraries(EeTest PlayCore)
