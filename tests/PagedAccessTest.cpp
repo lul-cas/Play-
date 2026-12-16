@@ -7,10 +7,10 @@
 #define BASE_ADDRESS (0x220)
 #define UNALIGNED_OFFSET (3)
 
-typedef CPagedAccessTest::CONTEXT CONTEXT;
+typedef CPagedAccessTest::PAGED_CONTEXT PAGED_CONTEXT;
 
 template <typename Type>
-static uint32 LoadSmall(CONTEXT* context, uint32 address)
+static uint32 LoadSmall(PAGED_CONTEXT* context, uint32 address)
 {
 	Type result = 0;
 	memcpy(&result, context->unmappedMemory + address, sizeof(Type));
@@ -19,13 +19,13 @@ static uint32 LoadSmall(CONTEXT* context, uint32 address)
 }
 
 template <typename Type>
-static void StoreSmall(CONTEXT* context, uint32 value, uint32 address)
+static void StoreSmall(PAGED_CONTEXT* context, uint32 value, uint32 address)
 {
 	memcpy(context->unmappedMemory + address, &value, sizeof(Type));
 	context->callCount++;
 }
 
-static uint64 Load64(CONTEXT* context, uint32 address)
+static uint64 Load64(PAGED_CONTEXT* context, uint32 address)
 {
 	uint64 result = 0;
 	memcpy(&result, context->unmappedMemory + address, sizeof(result));
@@ -33,13 +33,13 @@ static uint64 Load64(CONTEXT* context, uint32 address)
 	return result;
 }
 
-static void Store64(CONTEXT* context, uint64 value, uint32 address)
+static void Store64(PAGED_CONTEXT* context, uint64 value, uint32 address)
 {
 	memcpy(context->unmappedMemory + address, &value, sizeof(value));
 	context->callCount++;
 }
 
-static uint128 Load128(CONTEXT* context, uint32 address)
+static uint128 Load128(PAGED_CONTEXT* context, uint32 address)
 {
 	uint128 result = {};
 	memcpy(&result, context->unmappedMemory + address, sizeof(result));
@@ -47,7 +47,7 @@ static uint128 Load128(CONTEXT* context, uint32 address)
 	return result;
 }
 
-static void Store128(CONTEXT* context, const uint128& value, uint32 address)
+static void Store128(PAGED_CONTEXT* context, const uint128& value, uint32 address)
 {
 	memcpy(context->unmappedMemory + address, &value, sizeof(value));
 	context->callCount++;
@@ -57,11 +57,11 @@ template <typename FunctionType>
 static Jitter::PAGED_ACCESS MakeAccess(uint32 size, FunctionType function)
 {
 	Jitter::PAGED_ACCESS access;
-	access.lookupOffset = offsetof(CONTEXT, lookup);
+	access.lookupOffset = offsetof(PAGED_CONTEXT, lookup);
 	access.pageSize = CPagedAccessTest::TEST_PAGE_SIZE;
 	access.accessSize = size;
 	access.function = reinterpret_cast<uintptr_t>(function);
-	access.scratchOffset = offsetof(CONTEXT, scratch);
+	access.scratchOffset = offsetof(PAGED_CONTEXT, scratch);
 	return access;
 }
 
@@ -115,7 +115,7 @@ void CPagedAccessTest::Compile(Jitter::CJitter& jitter)
 		    }
 		    else
 		    {
-			    jitter.PushRel(offsetof(CONTEXT, address));
+			    jitter.PushRel(offsetof(PAGED_CONTEXT, address));
 			    jitter.PushCst(offset);
 			    jitter.Add();
 		    }
@@ -126,32 +126,32 @@ void CPagedAccessTest::Compile(Jitter::CJitter& jitter)
 	jitter.Begin();
 	{
 		pushAddress(0x00);
-		jitter.PushRel(offsetof(CONTEXT, value32));
+		jitter.PushRel(offsetof(PAGED_CONTEXT, value32));
 		jitter.StorePaged(&g_store8);
 
 		pushAddress(0x10);
-		jitter.PushRel(offsetof(CONTEXT, value32));
+		jitter.PushRel(offsetof(PAGED_CONTEXT, value32));
 		jitter.StorePaged(&g_store16);
 
 		pushAddress(0x20 + unalignedOffset);
-		jitter.PushRel(offsetof(CONTEXT, value32));
+		jitter.PushRel(offsetof(PAGED_CONTEXT, value32));
 		jitter.StorePaged(&g_store32);
 
 		pushAddress(0x30 + unalignedOffset);
-		jitter.PushRel64(offsetof(CONTEXT, value64));
+		jitter.PushRel64(offsetof(PAGED_CONTEXT, value64));
 		jitter.StorePaged(&g_store64);
 
 		pushAddress(0x40 + unalignedOffset);
-		jitter.MD_PushRel(offsetof(CONTEXT, value128));
+		jitter.MD_PushRel(offsetof(PAGED_CONTEXT, value128));
 		jitter.StorePaged(&g_store128);
 
 		pushAddress(0x00);
 		jitter.LoadPaged(&g_load8);
-		jitter.PullRel(offsetof(CONTEXT, result8));
+		jitter.PullRel(offsetof(PAGED_CONTEXT, result8));
 
 		pushAddress(0x10);
 		jitter.LoadPaged(&g_load16);
-		jitter.PullRel(offsetof(CONTEXT, result16));
+		jitter.PullRel(offsetof(PAGED_CONTEXT, result16));
 
 		pushAddress(0x20 + unalignedOffset);
 		jitter.LoadPaged(&g_load32);
@@ -159,15 +159,15 @@ void CPagedAccessTest::Compile(Jitter::CJitter& jitter)
 
 		pushAddress(0x20 + unalignedOffset);
 		jitter.LoadPaged(&g_load32);
-		jitter.PullRel(offsetof(CONTEXT, result32));
+		jitter.PullRel(offsetof(PAGED_CONTEXT, result32));
 
 		pushAddress(0x30 + unalignedOffset);
 		jitter.LoadPaged(&g_load64);
-		jitter.PullRel64(offsetof(CONTEXT, result64));
+		jitter.PullRel64(offsetof(PAGED_CONTEXT, result64));
 
 		pushAddress(0x40 + unalignedOffset);
 		jitter.LoadPaged(&g_load128);
-		jitter.MD_PullRel(offsetof(CONTEXT, result128));
+		jitter.MD_PullRel(offsetof(PAGED_CONTEXT, result128));
 	}
 	jitter.End();
 
@@ -187,7 +187,7 @@ void CPagedAccessTest::Run()
 		lookup[BASE_ADDRESS / TEST_PAGE_SIZE] = memory + (BASE_ADDRESS & ~(TEST_PAGE_SIZE - 1));
 	}
 
-	CONTEXT context = {};
+	PAGED_CONTEXT context = {};
 	context.lookup = lookup;
 	context.unmappedMemory = memory;
 	context.address = BASE_ADDRESS;

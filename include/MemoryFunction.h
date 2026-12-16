@@ -15,6 +15,12 @@ public:
 		MAX_DYNAMIC_JUMPS = 2,
 	};
 
+	struct MODULE
+	{
+		const uint8* data = nullptr;
+		size_t size = 0;
+	};
+
 	CMemoryFunction();
 	CMemoryFunction(const void*, size_t);
 	CMemoryFunction(const CMemoryFunction&) = delete;
@@ -40,12 +46,6 @@ public:
 	CMemoryFunction CreateInstance();
 
 #if defined(__EMSCRIPTEN__)
-	struct MODULE
-	{
-		const uint8* data = nullptr;
-		size_t size = 0;
-	};
-
 	MODULE GetModule() const;
 	static std::vector<CMemoryFunction> CreateInstances(const std::vector<MODULE>&);
 	static void Optimize(const std::vector<MODULE>&);

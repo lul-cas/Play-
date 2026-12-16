@@ -21,7 +21,7 @@ public:
 		TEST_PAGE_COUNT = 4,
 	};
 
-	struct CONTEXT
+	struct PAGED_CONTEXT
 	{
 		ALIGN16
 
