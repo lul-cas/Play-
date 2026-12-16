@@ -30,7 +30,7 @@ void CFrameLimiter::EndFrame()
 	assert(m_frameStarted);
 
 	auto currentTime = std::chrono::high_resolution_clock::now();
-	m_targetTime = std::max(m_targetTime + m_minFrameDuration, currentTime - m_minFrameDuration * MAX_LATE_FRAMES);
+	m_targetTime = std::max<TimePoint>(m_targetTime + m_minFrameDuration, currentTime - m_minFrameDuration * MAX_LATE_FRAMES);
 
 	if(currentTime < m_targetTime)
 	{
