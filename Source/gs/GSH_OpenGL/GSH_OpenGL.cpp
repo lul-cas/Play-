@@ -111,7 +111,7 @@ void CGSH_OpenGL::ReleaseImpl()
 void CGSH_OpenGL::ResetImpl()
 {
 	LoadPreferences();
-	m_textureCache.Flush();
+	FlushTextures();
 	PalCache_Flush();
 	m_framebuffers.clear();
 	m_depthbuffers.clear();
@@ -263,7 +263,7 @@ void CGSH_OpenGL::RegisterPreferences()
 void CGSH_OpenGL::NotifyPreferencesChangedImpl()
 {
 	LoadPreferences();
-	m_textureCache.Flush();
+	FlushTextures();
 	PalCache_Flush();
 	m_framebuffers.clear();
 	m_depthbuffers.clear();
@@ -2510,6 +2510,7 @@ void CGSH_OpenGL::PopulateFramebuffer(const FramebufferPtr& framebuffer)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	((this)->*(m_textureUpdater[framebuffer->m_psm]))(framebuffer->m_basePtr,
 	                                                  framebuffer->m_width / 64, 0, 0, framebuffer->m_width, framebuffer->m_height);
+	UploadTexture(framebuffer->m_psm, 0, 0, framebuffer->m_width, framebuffer->m_height);
 	CHECKGLERROR();
 
 	glBindFramebuffer(GL_FRAMEBUFFER, framebuffer->m_framebuffer);
@@ -2592,6 +2593,7 @@ void CGSH_OpenGL::CommitFramebufferDirtyPages(const FramebufferPtr& framebuffer,
 
 		((this)->*(m_textureUpdater[framebuffer->m_psm]))(framebuffer->m_basePtr, framebuffer->m_width / 64,
 		                                                  texX, texY, texWidth, texHeight);
+		UploadTexture(framebuffer->m_psm, texX, texY, texWidth, texHeight);
 
 		CopyToFb(
 		    texX, texY, (texX + texWidth), (texY + texHeight),

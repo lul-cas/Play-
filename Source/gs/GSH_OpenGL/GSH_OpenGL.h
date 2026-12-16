@@ -1,6 +1,9 @@
 #pragma once
 
 #include <list>
+#include <map>
+#include <memory>
+#include <tuple>
 #include <unordered_map>
 #include "../GSHandler.h"
 #include "../GsDebuggerInterface.h"
@@ -67,7 +70,21 @@ protected:
 	GLuint m_presentFramebuffer = 0;
 
 private:
-	typedef CGsTextureCache<Framework::OpenGl::CTexture> TextureCache;
+	typedef std::shared_ptr<Framework::OpenGl::CTexture> TexturePtr;
+	typedef CGsTextureCache<TexturePtr> TextureCache;
+	typedef std::tuple<uint64, uint64, GLenum, uint32, uint32, uint32, uint32> TEXTURE_CONTENTS_KEY;
+
+	enum
+	{
+		MAX_TEXTURE_CONTENTS_SIZE = 0x8000000,
+	};
+
+	struct TEXTURE_CONTENTS
+	{
+		TexturePtr texture;
+		uint32 size = 0;
+		uint64 lastUse = 0;
+	};
 	typedef uint64 ShaderCapsInt;
 
 	struct SHADERCAPS : public convertible<ShaderCapsInt>
@@ -280,6 +297,7 @@ private:
 		GLenum internalFormat;
 		GLenum format;
 		GLenum type;
+		uint32 pixelSize;
 	};
 
 	enum class PRIM_VERTEX_ATTRIB
@@ -316,6 +334,9 @@ private:
 	void MakeLinearZOrtho(float*, float, float, float, float);
 	TEXTURE_INFO PrepareTexture(const TEX0&);
 	TEXTURE_INFO SearchTextureFramebuffer(const TEX0&);
+	TexturePtr GetTextureFromContents(const TEX0&, const CGsCachedArea::PageRect&);
+	void UploadTexture(uint32, uint32, uint32, uint32, uint32);
+	void FlushTextures();
 	GLuint PreparePalette(const TEX0&);
 
 	void ProcessPrim(uint64);
@@ -430,6 +451,9 @@ private:
 	GLint m_copyToFbSrcSizeUniform = -1;
 
 	TextureCache m_textureCache;
+	std::map<TEXTURE_CONTENTS_KEY, TEXTURE_CONTENTS> m_textureContents;
+	uint32 m_textureContentsSize = 0;
+	uint64 m_textureContentsUse = 0;
 	PaletteList m_paletteCache;
 	FramebufferList m_framebuffers;
 	DepthbufferList m_depthbuffers;

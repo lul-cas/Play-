@@ -18,6 +18,18 @@ if(NOT TARGET app_shared)
 endif()
 list(APPEND GSH_OPENGL_PROJECT_LIBS app_shared)
 
+if(NOT TARGET xxHash::xxhash)
+	option(BUILD_SHARED_LIBS "Build shared libs" OFF)
+	set(XXHASH_BUILD_ENABLE_INLINE_API ON)
+	set(XXHASH_BUILD_XXHSUM OFF)
+	add_subdirectory(
+		${CMAKE_CURRENT_SOURCE_DIR}/../../../deps/Dependencies/xxHash/cmake_unofficial/
+		${CMAKE_CURRENT_BINARY_DIR}/xxHash
+		EXCLUDE_FROM_ALL
+	)
+endif()
+list(APPEND GSH_OPENGL_PROJECT_LIBS xxHash::xxhash)
+
 if(TARGET_PLATFORM_UNIX_ARM)
 	list(APPEND GSH_OPENGL_COMPILE_OPTIONS "-mfpu=neon")
 endif()

@@ -11,6 +11,7 @@
 #include "StdStream.h"
 #include "bitmap/BMP.h"
 #include "../GsPixelFormats.h"
+#include "xxhash.h"
 
 /////////////////////////////////////////////////////////////
 // Texture Loading
@@ -86,19 +87,19 @@ CGSH_OpenGL::TEXTUREFORMAT_INFO CGSH_OpenGL::GetTextureFormatInfo(uint32 psm)
 	case PSMCT24:
 	case PSMCT32_UNK:
 	case PSMCT24_UNK:
-		return TEXTUREFORMAT_INFO{GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE};
+		return TEXTUREFORMAT_INFO{GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, 4};
 	case PSMCT16:
 	case PSMCT16S:
-		return TEXTUREFORMAT_INFO{GL_RGB5_A1, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1};
+		return TEXTUREFORMAT_INFO{GL_RGB5_A1, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, 2};
 	case PSMT8:
 	case PSMT4:
 	case PSMT8H:
 	case PSMT4HL:
 	case PSMT4HH:
-		return TEXTUREFORMAT_INFO{GL_R8, GL_RED, GL_UNSIGNED_BYTE};
+		return TEXTUREFORMAT_INFO{GL_R8, GL_RED, GL_UNSIGNED_BYTE, 1};
 	default:
 		assert(false);
-		return TEXTUREFORMAT_INFO{GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE};
+		return TEXTUREFORMAT_INFO{GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, 4};
 	}
 }
 
@@ -194,68 +195,76 @@ CGSH_OpenGL::TEXTURE_INFO CGSH_OpenGL::PrepareTexture(const TEX0& tex0)
 	auto texture = m_textureCache.Search(tex0);
 	if(!texture)
 	{
-		//Validate texture dimensions to prevent problems
-		auto texWidth = tex0.GetWidth();
-		auto texHeight = tex0.GetHeight();
-		assert(texWidth <= TEX0_MAX_TEXTURE_SIZE);
-		assert(texHeight <= TEX0_MAX_TEXTURE_SIZE);
-		texWidth = std::min<uint32>(texWidth, TEX0_MAX_TEXTURE_SIZE);
-		texHeight = std::min<uint32>(texHeight, TEX0_MAX_TEXTURE_SIZE);
-		auto texFormat = GetTextureFormatInfo(tex0.nPsm);
-
-		{
-			auto textureHandle = Framework::OpenGl::CTexture::Create();
-			glBindTexture(GL_TEXTURE_2D, textureHandle);
-			glTexStorage2D(GL_TEXTURE_2D, 1, texFormat.internalFormat, texWidth, texHeight);
-			CHECKGLERROR();
-			m_textureCache.Insert(tex0, std::move(textureHandle));
-		}
-
+		m_textureCache.Insert(tex0, TexturePtr());
 		texture = m_textureCache.Search(tex0);
-		texture->m_cachedArea.Invalidate(0, RAMSIZE);
 	}
-
-	texInfo.textureHandle = texture->m_textureHandle;
 
 	auto& cachedArea = texture->m_cachedArea;
-	if(!cachedArea.HasDirtyPages())
+	if(!texture->m_textureHandle || cachedArea.HasDirtyPages())
 	{
-		return texInfo;
+		texture->m_textureHandle = GetTextureFromContents(tex0, cachedArea.GetAreaPageRect());
+		cachedArea.ClearDirtyPages();
 	}
+
+	texInfo.textureHandle = *texture->m_textureHandle;
+	return texInfo;
+}
+
+CGSH_OpenGL::TexturePtr CGSH_OpenGL::GetTextureFromContents(const TEX0& tex0, const CGsCachedArea::PageRect& areaRect)
+{
+	assert(tex0.GetWidth() <= TEX0_MAX_TEXTURE_SIZE);
+	assert(tex0.GetHeight() <= TEX0_MAX_TEXTURE_SIZE);
+	uint32 texWidth = std::min<uint32>(tex0.GetWidth(), TEX0_MAX_TEXTURE_SIZE);
+	uint32 texHeight = std::min<uint32>(tex0.GetHeight(), TEX0_MAX_TEXTURE_SIZE);
+
+	auto pageSize = CGsPixelFormats::GetPsmPageSize(tex0.nPsm);
+	uint32 areaWidth = std::min<uint32>(areaRect.width * pageSize.first, texWidth);
+	uint32 areaHeight = std::min<uint32>(areaRect.height * pageSize.second, texHeight);
+	((this)->*(m_textureUpdater[tex0.nPsm]))(tex0.GetBufPtr(), tex0.nBufWidth, 0, 0, areaWidth, areaHeight);
+
+	auto texFormat = GetTextureFormatInfo(tex0.nPsm);
+	uint32 contentsSize = areaWidth * areaHeight * texFormat.pixelSize;
+	auto hash = XXH3_128bits(m_pCvtBuffer, contentsSize);
+	TEXTURE_CONTENTS_KEY key(hash.low64, hash.high64, texFormat.internalFormat, texWidth, texHeight, areaWidth, areaHeight);
+
+	auto [contentsIterator, inserted] = m_textureContents.try_emplace(key);
+	auto& contents = contentsIterator->second;
+	contents.lastUse = ++m_textureContentsUse;
+	if(!inserted) return contents.texture;
+
+	contents.size = texWidth * texHeight * texFormat.pixelSize;
+	contents.texture = std::make_shared<Framework::OpenGl::CTexture>(Framework::OpenGl::CTexture::Create());
+	auto texture = contents.texture;
 
 	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, texture->m_textureHandle);
-	auto texturePageSize = CGsPixelFormats::GetPsmPageSize(tex0.nPsm);
-	auto areaRect = cachedArea.GetAreaPageRect();
+	glBindTexture(GL_TEXTURE_2D, *texture);
+	glTexStorage2D(GL_TEXTURE_2D, 1, texFormat.internalFormat, texWidth, texHeight);
+	UploadTexture(tex0.nPsm, 0, 0, areaWidth, areaHeight);
 
-	while(cachedArea.HasDirtyPages())
+	m_textureContentsSize += contents.size;
+	while((m_textureContentsSize > MAX_TEXTURE_CONTENTS_SIZE) && (m_textureContents.size() > 1))
 	{
-		auto dirtyRect = cachedArea.GetDirtyPageRect();
-		assert((dirtyRect.width != 0) && (dirtyRect.height != 0));
-		cachedArea.ClearDirtyPages(dirtyRect);
-
-		uint32 texX = dirtyRect.x * texturePageSize.first;
-		uint32 texY = dirtyRect.y * texturePageSize.second;
-		uint32 texWidth = dirtyRect.width * texturePageSize.first;
-		uint32 texHeight = dirtyRect.height * texturePageSize.second;
-		if(texX >= tex0.GetWidth()) continue;
-		if(texY >= tex0.GetHeight()) continue;
-		//assert(texX < tex0.GetWidth());
-		//assert(texY < tex0.GetHeight());
-		if((texX + texWidth) > tex0.GetWidth())
-		{
-			texWidth = tex0.GetWidth() - texX;
-		}
-		if((texY + texHeight) > tex0.GetHeight())
-		{
-			texHeight = tex0.GetHeight() - texY;
-		}
-		((this)->*(m_textureUpdater[tex0.nPsm]))(tex0.GetBufPtr(), tex0.nBufWidth, texX, texY, texWidth, texHeight);
+		auto oldest = std::min_element(m_textureContents.begin(), m_textureContents.end(),
+		                               [](const auto& left, const auto& right) { return left.second.lastUse < right.second.lastUse; });
+		m_textureContentsSize -= oldest->second.size;
+		m_textureContents.erase(oldest);
 	}
 
-	cachedArea.ClearDirtyPages();
+	return texture;
+}
 
-	return texInfo;
+void CGSH_OpenGL::FlushTextures()
+{
+	m_textureCache.Flush();
+	m_textureContents.clear();
+	m_textureContentsSize = 0;
+}
+
+void CGSH_OpenGL::UploadTexture(uint32 psm, uint32 texX, uint32 texY, uint32 texWidth, uint32 texHeight)
+{
+	auto texFormat = GetTextureFormatInfo(psm);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, texX, texY, texWidth, texHeight, texFormat.format, texFormat.type, m_pCvtBuffer);
+	CHECKGLERROR();
 }
 
 GLuint CGSH_OpenGL::PreparePalette(const TEX0& tex0)
@@ -320,9 +329,6 @@ void CGSH_OpenGL::TexUpdater_Psm32(uint32 bufPtr, uint32 bufWidth, unsigned int 
 		indexor.ForEachPixelInRow(texX, texY + y, texWidth, [dst](uint32 x, const uint32& pixel) { dst[x] = pixel; });
 		dst += texWidth;
 	}
-
-	glTexSubImage2D(GL_TEXTURE_2D, 0, texX, texY, texWidth, texHeight, GL_RGBA, GL_UNSIGNED_BYTE, m_pCvtBuffer);
-	CHECKGLERROR();
 }
 
 template <typename IndexorType>
@@ -343,9 +349,6 @@ void CGSH_OpenGL::TexUpdater_Psm16(uint32 bufPtr, uint32 bufWidth, unsigned int 
 
 		dst += texWidth;
 	}
-
-	glTexSubImage2D(GL_TEXTURE_2D, 0, texX, texY, texWidth, texHeight, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, m_pCvtBuffer);
-	CHECKGLERROR();
 }
 
 #if defined(FRAMEWORK_SIMD_USE_SSE)
@@ -588,9 +591,6 @@ void CGSH_OpenGL::TexUpdater_Psm8(uint32 bufPtr, uint32 bufWidth, unsigned int t
 
 		dst += texWidth * 16;
 	}
-
-	glTexSubImage2D(GL_TEXTURE_2D, 0, texX, texY, texWidth, texHeight, GL_RED, GL_UNSIGNED_BYTE, m_pCvtBuffer);
-	CHECKGLERROR();
 }
 
 void CGSH_OpenGL::TexUpdater_Psm4(unsigned int bufPtr, unsigned int bufWidth, unsigned int texX, unsigned int texY, unsigned int texWidth, unsigned int texHeight)
@@ -630,8 +630,6 @@ void CGSH_OpenGL::TexUpdater_Psm4(unsigned int bufPtr, unsigned int bufWidth, un
 
 		dst += texWidth * 16;
 	}
-	glTexSubImage2D(GL_TEXTURE_2D, 0, texX, texY, texWidth, texHeight, GL_RED, GL_UNSIGNED_BYTE, m_pCvtBuffer);
-	CHECKGLERROR();
 }
 
 template <typename IndexorType>
@@ -650,9 +648,6 @@ void CGSH_OpenGL::TexUpdater_Psm48(uint32 bufPtr, uint32 bufWidth, unsigned int 
 
 		dst += texWidth;
 	}
-
-	glTexSubImage2D(GL_TEXTURE_2D, 0, texX, texY, texWidth, texHeight, GL_RED, GL_UNSIGNED_BYTE, m_pCvtBuffer);
-	CHECKGLERROR();
 }
 
 template <uint32 shiftAmount, uint32 mask>
@@ -672,9 +667,6 @@ void CGSH_OpenGL::TexUpdater_Psm48H(uint32 bufPtr, uint32 bufWidth, unsigned int
 
 		dst += texWidth;
 	}
-
-	glTexSubImage2D(GL_TEXTURE_2D, 0, texX, texY, texWidth, texHeight, GL_RED, GL_UNSIGNED_BYTE, m_pCvtBuffer);
-	CHECKGLERROR();
 }
 
 /////////////////////////////////////////////////////////////
