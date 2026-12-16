@@ -617,6 +617,14 @@ bool CJitter::FoldConstantOperation(STATEMENT& statement)
 			statement.src3.reset();
 			changed = true;
 		}
+		else if(src1cst)
+		{
+			statement.op = OP_MOV;
+			statement.src1 = (src1cst->m_valueLow != 0) ? statement.src2 : statement.src3;
+			statement.src2.reset();
+			statement.src3.reset();
+			changed = true;
+		}
 	}
 	else if(statement.op == OP_CONDJMP)
 	{
@@ -1236,6 +1244,7 @@ bool CJitter::CopyPropagation(StatementList& statements)
 
 		//Some operations we can't propagate
 		if(outerStatement.op == OP_RETVAL) continue;
+		if(outerStatement.op == OP_LOADPAGED) continue;
 
 		CSymbolRef* outerDstSymbol = outerStatement.dst.get();
 		if(outerDstSymbol == NULL) continue;
@@ -1351,6 +1360,7 @@ bool CJitter::CommonExpressionElimination(VERSIONED_STATEMENT_LIST& versionedSta
 		//If this is a statement defining a temporary
 		if(
 		    (statement.op != OP_RETVAL) &&
+		    (statement.op != OP_LOADPAGED) &&
 		    (statement.dst) &&
 		    (statement.dst->GetSymbol()->IsTemporary()))
 		{
@@ -1510,6 +1520,8 @@ bool CJitter::DeadcodeElimination(VERSIONED_STATEMENT_LIST& versionedStatementLi
 	    versionedStatementList.statements.end() != outerStatementIterator; ++outerStatementIterator)
 	{
 		auto& outerStatement(*outerStatementIterator);
+		if(outerStatement.op == OP_LOADPAGED) continue;
+
 		const auto& symbolRef(outerStatement.dst);
 
 		CSymbol* candidate = nullptr;

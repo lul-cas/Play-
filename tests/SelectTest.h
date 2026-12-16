@@ -26,6 +26,9 @@ private:
 
 		uint32 overwriteSrc2;
 		uint32 overwriteSrc3;
+
+		uint32 resultCstTrue;
+		uint32 resultCstFalse;
 	};
 
 	bool m_valueTrueCst = false;

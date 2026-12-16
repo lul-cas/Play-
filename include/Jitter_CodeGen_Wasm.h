@@ -42,6 +42,8 @@ namespace Jitter
 		bool CanHold128BitsReturnValueInRegisters() const override;
 		bool SupportsExternalJumps() const override;
 		bool SupportsCmpSelect() const override;
+		bool SupportsPagedAccess() const override;
+		bool SupportsIndirectJumps() const override;
 		uint32 GetPointerSize() const override;
 
 	private:
@@ -79,7 +81,14 @@ namespace Jitter
 
 		uint32 GetTemporaryLocation(CSymbol*) const;
 
+		void EmitFunctionCall(const CWasmFunctionRegistry::WASM_FUNCTION_INFO*);
 		void EmitTailCall();
+		void AddBranchHint(BRANCH_HINT);
+
+		void PushPagedAddress(CSymbol*);
+		void BeginPagedAccess(CSymbol*, const PAGED_ACCESS&, uint8);
+		void WritePagedMemArg(CSymbol*, const PAGED_ACCESS&, uint8);
+		void PushScratchAddress(const PAGED_ACCESS&);
 
 		void PushContext();
 
@@ -118,6 +127,9 @@ namespace Jitter
 		void MarkLabel(const STATEMENT&);
 
 		void Emit_Nop(const STATEMENT&);
+		void Emit_LoadPaged(const STATEMENT&);
+		void Emit_StorePaged(const STATEMENT&);
+		void Emit_ExternJmpIndirect(const STATEMENT&);
 		void Emit_Break(const STATEMENT&);
 
 		void Emit_Mov_VarAny(const STATEMENT&);
@@ -241,6 +253,10 @@ namespace Jitter
 		std::map<uint32, LABEL_FLOW> m_labelFlows;
 		std::vector<uint32> m_linkTargets;
 		std::vector<uint32> m_linkReferences;
+		std::vector<uint32> m_branchHints;
+		BRANCH_HINT m_nextIfHint = BRANCH_HINT_NONE;
+		uint32 m_pagedAddressLocal = -1;
+		uint32 m_pageLocal = -1;
 		std::map<TemporaryInstance, uint32> m_temporaryLocations;
 		uint32 m_localI32Count = 0;
 		uint32 m_localI64Count = 0;

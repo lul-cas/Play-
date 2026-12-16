@@ -7,6 +7,16 @@ void CCodeGen::SetExternalSymbolReferencedHandler(const ExternalSymbolReferenced
 	m_externalSymbolReferencedHandler = externalSymbolReferencedHandler;
 }
 
+bool CCodeGen::SupportsPagedAccess() const
+{
+	return false;
+}
+
+bool CCodeGen::SupportsIndirectJumps() const
+{
+	return false;
+}
+
 bool CCodeGen::SymbolMatches(MATCHTYPE match, const SymbolRefPtr& symbolRef)
 {
 	if(match == MATCH_ANY) return true;

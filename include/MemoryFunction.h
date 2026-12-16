@@ -32,6 +32,7 @@ public:
 	void* GetCode() const;
 	void* GetPatchBase() const;
 	size_t GetSize() const;
+	static size_t GetCodeOffset();
 
 	void BeginModify();
 	void EndModify();

@@ -80,7 +80,7 @@ void CJitter::Goto(LABEL label)
 	InsertStatement(statement);
 }
 
-void CJitter::BeginIf(CONDITION condition)
+void CJitter::BeginIf(CONDITION condition, BRANCH_HINT hint)
 {
 	uint32 jumpBlockId = m_nextBlockId++;
 	m_ifStack.push(jumpBlockId);
@@ -91,6 +91,7 @@ void CJitter::BeginIf(CONDITION condition)
 	statement.src1 = MakeSymbolRef(m_shadow.Pull());
 	statement.jmpCondition = NegateCondition(condition);
 	statement.jmpBlock = jumpBlockId;
+	statement.branchHint = hint;
 	InsertStatement(statement);
 
 	assert(m_shadow.GetCount() == 0);
@@ -326,6 +327,14 @@ void CJitter::JumpToDynamic(void* func)
 	STATEMENT statement;
 	statement.src1 = MakeSymbolRef(MakeConstantPtr(reinterpret_cast<uintptr_t>(func)));
 	statement.op = OP_EXTERNJMP_DYN;
+	InsertStatement(statement);
+}
+
+void CJitter::JumpToRef()
+{
+	STATEMENT statement;
+	statement.op = OP_EXTERNJMP_IND;
+	statement.src1 = MakeSymbolRef(m_shadow.Pull());
 	InsertStatement(statement);
 }
 
@@ -635,6 +644,33 @@ void CJitter::Store64AtRefIdx(size_t scale)
 {
 	assert(scale == 1);
 	StoreAtRefIdx(scale);
+}
+
+void CJitter::LoadPaged(const PAGED_ACCESS* access)
+{
+	auto type = SYM_TEMPORARY;
+	if(access->accessSize == 8) type = SYM_TEMPORARY64;
+	if(access->accessSize == 16) type = SYM_TEMPORARY128;
+	auto tempSym = MakeSymbol(type, m_nextTemporary++);
+
+	STATEMENT statement;
+	statement.op = OP_LOADPAGED;
+	statement.src2 = MakeSymbolRef(MakeConstantPtr(reinterpret_cast<uintptr_t>(access)));
+	statement.src1 = MakeSymbolRef(m_shadow.Pull());
+	statement.dst = MakeSymbolRef(tempSym);
+	InsertStatement(statement);
+
+	m_shadow.Push(tempSym);
+}
+
+void CJitter::StorePaged(const PAGED_ACCESS* access)
+{
+	STATEMENT statement;
+	statement.op = OP_STOREPAGED;
+	statement.src3 = MakeSymbolRef(MakeConstantPtr(reinterpret_cast<uintptr_t>(access)));
+	statement.src2 = MakeSymbolRef(m_shadow.Pull());
+	statement.src1 = MakeSymbolRef(m_shadow.Pull());
+	InsertStatement(statement);
 }
 
 //64-bits

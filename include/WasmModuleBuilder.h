@@ -25,6 +25,7 @@ public:
 		uint32 localV128Count = 0;
 		std::vector<uint32> linkTargets;
 		std::vector<uint32> linkReferences;
+		std::vector<uint32> branchHints;
 	};
 
 	struct MERGE_INFO
@@ -32,6 +33,7 @@ public:
 		uint32 bodyOffset = 0;
 		uint32 bodySize = 0;
 		uint32 codeOffset = 0;
+		uint32 branchHintCount = 0;
 		uint32 linkReferenceCount = 0;
 		uint32 linkReferences[CMemoryFunction::MAX_DYNAMIC_JUMPS] = {};
 	};
@@ -46,6 +48,7 @@ public:
 
 	static void WriteSLeb128(Framework::CStream&, int64);
 	static void WriteULeb128(Framework::CStream&, uint64);
+	static void WriteLinkReference(Framework::CStream&, uint32);
 
 	static uint32 GetULeb128Size(uint32);
 
@@ -58,7 +61,9 @@ public:
 
 private:
 	static MERGE_INFO GetMergeInfo(const uint8*, size_t);
-	static void AddWarmUpLoop(FunctionCode&, uint32);
+	static void AddBranchHints(Framework::CStream&, uint32, const uint8*, size_t, uint32);
+	void WriteBranchHints(Framework::CStream&, uint32, Framework::CMemStream&);
+	static uint32 AddWarmUpLoop(FunctionCode&, uint32);
 	static void WriteGlobalImport(Framework::CStream&, const char*);
 	void WriteSectionHeader(Framework::CStream&, uint8, uint32);
 	void WriteSection(Framework::CStream&, uint8, Framework::CMemStream&);

@@ -320,6 +320,11 @@ void* CMemoryFunction::GetPatchBase() const
 #endif
 }
 
+size_t CMemoryFunction::GetCodeOffset()
+{
+	return offsetof(CMemoryFunction, m_code);
+}
+
 size_t CMemoryFunction::GetSize() const
 {
 	return m_size;

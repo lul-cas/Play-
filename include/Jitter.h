@@ -51,7 +51,7 @@ namespace Jitter
 
 		bool IsStackEmpty() const;
 
-		void BeginIf(CONDITION);
+		void BeginIf(CONDITION, BRANCH_HINT = BRANCH_HINT_NONE);
 		void Else();
 		void EndIf();
 
@@ -81,6 +81,7 @@ namespace Jitter
 		void DivS();
 		void JumpTo(void*);
 		void JumpToDynamic(void*);
+		void JumpToRef();
 		void Lookup(uint32*);
 		void Lzc();
 		void Mult();
@@ -126,6 +127,9 @@ namespace Jitter
 		void Store16AtRefIdx(size_t = sizeof(uint16));
 		void Store64AtRef();
 		void Store64AtRefIdx(size_t = sizeof(uint64));
+
+		void LoadPaged(const PAGED_ACCESS*);
+		void StorePaged(const PAGED_ACCESS*);
 
 		//64-bits
 		virtual void PushRel64(size_t);

@@ -190,6 +190,15 @@ void Jitter::DumpStatementList(std::ostream& outputStream, const StatementList& 
 		case OP_EXTERNJMP_DYN:
 			outputStream << " EXTJMP_DYN ";
 			break;
+		case OP_EXTERNJMP_IND:
+			outputStream << " EXTJMP_IND ";
+			break;
+		case OP_LOADPAGED:
+			outputStream << " LOADPAGED ";
+			break;
+		case OP_STOREPAGED:
+			outputStream << " STOREPAGED ";
+			break;
 		case OP_LABEL:
 			outputStream << "LABEL_" << statement.jmpBlock << ":";
 			break;

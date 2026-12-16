@@ -9,6 +9,15 @@ namespace Jitter
 {
 	class CObjectFile;
 
+	struct PAGED_ACCESS
+	{
+		uint32 lookupOffset = 0;
+		uint32 pageSize = 0;
+		uint32 accessSize = 0;
+		uintptr_t function = 0;
+		uint32 scratchOffset = 0;
+	};
+
 	class CCodeGen
 	{
 	public:
@@ -33,6 +42,8 @@ namespace Jitter
 		virtual bool CanHold128BitsReturnValueInRegisters() const = 0;
 		virtual bool SupportsExternalJumps() const = 0;
 		virtual bool SupportsCmpSelect() const = 0;
+		virtual bool SupportsPagedAccess() const;
+		virtual bool SupportsIndirectJumps() const;
 		virtual void RegisterExternalSymbols(CObjectFile*) const = 0;
 		virtual uint32 GetPointerSize() const = 0;
 

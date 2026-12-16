@@ -126,6 +126,9 @@ CCodeGen_Wasm::CONSTMATCHER CCodeGen_Wasm::g_constMatchers[] =
 	{ OP_STORE16ATREF,   MATCH_NIL,            MATCH_VAR_REF,        MATCH_ANY,           MATCH_NIL,      &CCodeGen_Wasm::Emit_Generic_StoreAtRef_VarAny<Wasm::INST_I32_STORE16, 1>    },
 	{ OP_STORE16ATREF,   MATCH_NIL,            MATCH_VAR_REF,        MATCH_ANY,           MATCH_ANY32,    &CCodeGen_Wasm::Emit_Generic_StoreAtRef_VarAnyAny<Wasm::INST_I32_STORE16, 1> },
 
+	{ OP_LOADPAGED,      MATCH_ANY,            MATCH_ANY32,          MATCH_CONSTANTPTR,   MATCH_NIL,      &CCodeGen_Wasm::Emit_LoadPaged                              },
+	{ OP_STOREPAGED,     MATCH_NIL,            MATCH_ANY32,          MATCH_ANY,           MATCH_CONSTANTPTR, &CCodeGen_Wasm::Emit_StorePaged                          },
+
 	{ OP_PARAM,          MATCH_NIL,            MATCH_CONTEXT,        MATCH_NIL,           MATCH_NIL,      &CCodeGen_Wasm::Emit_Param_Ctx                              },
 	{ OP_PARAM,          MATCH_NIL,            MATCH_ANY,            MATCH_NIL,           MATCH_NIL,      &CCodeGen_Wasm::Emit_Param_Any                              },
 
@@ -134,6 +137,8 @@ CCodeGen_Wasm::CONSTMATCHER CCodeGen_Wasm::g_constMatchers[] =
 
 	{ OP_EXTERNJMP,      MATCH_NIL,            MATCH_CONSTANTPTR,    MATCH_NIL,           MATCH_NIL,      &CCodeGen_Wasm::Emit_ExternJmp                              },
 	{ OP_EXTERNJMP_DYN,  MATCH_NIL,            MATCH_CONSTANTPTR,    MATCH_NIL,           MATCH_NIL,      &CCodeGen_Wasm::Emit_ExternJmpDynamic                       },
+
+	{ OP_EXTERNJMP_IND,  MATCH_NIL,            MATCH_VAR_REF,        MATCH_NIL,           MATCH_NIL,      &CCodeGen_Wasm::Emit_ExternJmpIndirect                      },
 
 	{ OP_JMP,            MATCH_NIL,            MATCH_NIL,            MATCH_NIL,           MATCH_NIL,      &CCodeGen_Wasm::Emit_Jmp                                    },
 
@@ -300,6 +305,8 @@ void CCodeGen_Wasm::GenerateCode(const StatementList& statements, unsigned int s
 	m_functionStream.ResetBuffer();
 	m_linkTargets.clear();
 	m_linkReferences.clear();
+	m_branchHints.clear();
+	m_nextIfHint = BRANCH_HINT_NONE;
 	m_labelFlows.clear();
 	m_temporaryLocations.clear();
 	m_localI32Count = 0;
@@ -364,6 +371,7 @@ void CCodeGen_Wasm::GenerateCode(const StatementList& statements, unsigned int s
 
 	function.linkTargets = m_linkTargets;
 	function.linkReferences = m_linkReferences;
+	function.branchHints = m_branchHints;
 
 	moduleBuilder.AddFunction(std::move(function));
 	moduleBuilder.WriteModule(*m_stream);
@@ -408,6 +416,16 @@ bool CCodeGen_Wasm::SupportsExternalJumps() const
 bool CCodeGen_Wasm::SupportsCmpSelect() const
 {
 	return false;
+}
+
+bool CCodeGen_Wasm::SupportsPagedAccess() const
+{
+	return true;
+}
+
+bool CCodeGen_Wasm::SupportsIndirectJumps() const
+{
+	return HasTailCalls();
 }
 
 uint32 CCodeGen_Wasm::GetPointerSize() const
@@ -569,6 +587,15 @@ void CCodeGen_Wasm::BuildLabelFlows(const StatementList& statements)
 
 void CCodeGen_Wasm::PrepareLocalVars(const StatementList& statements)
 {
+	bool hasPagedAccess = std::any_of(statements.begin(), statements.end(), [](const STATEMENT& statement) {
+		return (statement.op == OP_LOADPAGED) || (statement.op == OP_STOREPAGED);
+	});
+	if(hasPagedAccess)
+	{
+		m_pagedAddressLocal = ++m_localI32Count;
+		m_pageLocal = ++m_localI32Count;
+	}
+
 	for(const auto& statement : statements)
 	{
 		statement.VisitOperands(
@@ -846,6 +873,7 @@ void CCodeGen_Wasm::MarkLabel(const STATEMENT& statement)
 		m_functionStream.Write8(Wasm::BLOCK_TYPE_VOID);
 		break;
 	case LABEL_FLOW_IF:
+		AddBranchHint(m_nextIfHint);
 		m_functionStream.Write8(Wasm::INST_IF);
 		m_functionStream.Write8(Wasm::BLOCK_TYPE_VOID);
 		m_currentBlockDepth++;
@@ -1071,12 +1099,7 @@ void CCodeGen_Wasm::Emit_Call(const STATEMENT& statement)
 	}
 
 	auto fctInfo = CWasmFunctionRegistry::FindFunction(src1->m_valueLow);
-	m_functionStream.Write8(Wasm::INST_I32_CONST);
-	CWasmModuleBuilder::WriteSLeb128(m_functionStream, fctInfo->id);
-
-	m_functionStream.Write8(Wasm::INST_CALL_INDIRECT);
-	CWasmModuleBuilder::WriteULeb128(m_functionStream, fctInfo->signatureIndex);
-	m_functionStream.Write8(0x00); //Table index
+	EmitFunctionCall(fctInfo);
 
 	bool hasReturnValue = (fctInfo->signature[0] != 'v');
 	if(hasReturnValue && !m_isReturnValueUsed)
@@ -1134,14 +1157,243 @@ void CCodeGen_Wasm::Emit_ExternJmpDynamic(const STATEMENT& statement)
 	PushContext();
 
 	m_linkReferences.push_back(static_cast<uint32>(m_functionStream.GetSize()));
-	m_functionStream.Write8(Wasm::INST_GLOBAL_GET);
-	m_functionStream.Write32(0x80808080);
-	m_functionStream.Write8(0x00);
-	m_functionStream.Write8(Wasm::INST_I32_LOAD);
-	m_functionStream.Write8(0x02);
-	CWasmModuleBuilder::WriteULeb128(m_functionStream, linkOffset);
+	CWasmModuleBuilder::WriteLinkReference(m_functionStream, linkOffset);
 
 	EmitTailCall();
+}
+
+void CCodeGen_Wasm::Emit_ExternJmpIndirect(const STATEMENT& statement)
+{
+	auto src1 = statement.src1->GetSymbol().get();
+
+	PushContext();
+	PrepareSymbolUse(src1);
+
+	EmitTailCall();
+}
+
+void CCodeGen_Wasm::EmitFunctionCall(const CWasmFunctionRegistry::WASM_FUNCTION_INFO* fctInfo)
+{
+	m_functionStream.Write8(Wasm::INST_I32_CONST);
+	CWasmModuleBuilder::WriteSLeb128(m_functionStream, fctInfo->id);
+
+	m_functionStream.Write8(Wasm::INST_CALL_INDIRECT);
+	CWasmModuleBuilder::WriteULeb128(m_functionStream, fctInfo->signatureIndex);
+	m_functionStream.Write8(0x00); //Table index
+}
+
+void CCodeGen_Wasm::AddBranchHint(BRANCH_HINT hint)
+{
+	if(hint == BRANCH_HINT_NONE) return;
+	uint32 offset = static_cast<uint32>(m_functionStream.GetSize());
+	m_branchHints.push_back((offset << 1) | ((hint == BRANCH_HINT_LIKELY) ? 1 : 0));
+}
+
+void CCodeGen_Wasm::PushPagedAddress(CSymbol* address)
+{
+	if(address->IsConstant())
+	{
+		PrepareSymbolUse(address);
+	}
+	else
+	{
+		m_functionStream.Write8(Wasm::INST_LOCAL_GET);
+		CWasmModuleBuilder::WriteULeb128(m_functionStream, m_pagedAddressLocal);
+	}
+}
+
+void CCodeGen_Wasm::BeginPagedAccess(CSymbol* address, const PAGED_ACCESS& access, uint8 blockType)
+{
+	const auto loadPointer =
+	    [this](uint32 offset) {
+		    m_functionStream.Write8(Wasm::INST_I32_LOAD);
+		    m_functionStream.Write8(0x02);
+		    CWasmModuleBuilder::WriteULeb128(m_functionStream, offset);
+	    };
+
+	if(address->IsConstant())
+	{
+		PushContext();
+		loadPointer(access.lookupOffset);
+		loadPointer((address->m_valueLow / access.pageSize) * sizeof(uint32));
+	}
+	else
+	{
+		uint32 pageShift = 0;
+		while((1U << pageShift) != access.pageSize) pageShift++;
+
+		PushContext();
+		loadPointer(access.lookupOffset);
+
+		PrepareSymbolUse(address);
+		m_functionStream.Write8(Wasm::INST_LOCAL_TEE);
+		CWasmModuleBuilder::WriteULeb128(m_functionStream, m_pagedAddressLocal);
+
+		m_functionStream.Write8(Wasm::INST_I32_CONST);
+		CWasmModuleBuilder::WriteSLeb128(m_functionStream, pageShift);
+		m_functionStream.Write8(Wasm::INST_I32_SHR_U);
+
+		m_functionStream.Write8(Wasm::INST_I32_CONST);
+		CWasmModuleBuilder::WriteSLeb128(m_functionStream, 2);
+		m_functionStream.Write8(Wasm::INST_I32_SHL);
+
+		m_functionStream.Write8(Wasm::INST_I32_ADD);
+		loadPointer(0);
+	}
+
+	m_functionStream.Write8(Wasm::INST_LOCAL_TEE);
+	CWasmModuleBuilder::WriteULeb128(m_functionStream, m_pageLocal);
+
+	AddBranchHint(BRANCH_HINT_LIKELY);
+	m_functionStream.Write8(Wasm::INST_IF);
+	m_functionStream.Write8(blockType);
+
+	m_functionStream.Write8(Wasm::INST_LOCAL_GET);
+	CWasmModuleBuilder::WriteULeb128(m_functionStream, m_pageLocal);
+
+	if(!address->IsConstant())
+	{
+		PushPagedAddress(address);
+		m_functionStream.Write8(Wasm::INST_I32_CONST);
+		CWasmModuleBuilder::WriteSLeb128(m_functionStream, access.pageSize - access.accessSize);
+		m_functionStream.Write8(Wasm::INST_I32_AND);
+		m_functionStream.Write8(Wasm::INST_I32_ADD);
+	}
+}
+
+void CCodeGen_Wasm::WritePagedMemArg(CSymbol* address, const PAGED_ACCESS& access, uint8 align)
+{
+	m_functionStream.Write8(align);
+	uint32 offset = address->IsConstant() ? (address->m_valueLow & (access.pageSize - access.accessSize)) : 0;
+	CWasmModuleBuilder::WriteULeb128(m_functionStream, offset);
+}
+
+void CCodeGen_Wasm::PushScratchAddress(const PAGED_ACCESS& access)
+{
+	PushContext();
+	m_functionStream.Write8(Wasm::INST_I32_CONST);
+	CWasmModuleBuilder::WriteSLeb128(m_functionStream, access.scratchOffset);
+	m_functionStream.Write8(Wasm::INST_I32_ADD);
+}
+
+void CCodeGen_Wasm::Emit_LoadPaged(const STATEMENT& statement)
+{
+	auto dst = statement.dst->GetSymbol().get();
+	auto src1 = statement.src1->GetSymbol().get();
+	const auto& access = *reinterpret_cast<const PAGED_ACCESS*>(statement.src2->GetSymbol()->GetConstantPtr());
+	auto fctInfo = CWasmFunctionRegistry::FindFunction(access.function);
+
+	uint8 blockType = Wasm::TYPE_I32;
+	if(access.accessSize == 8) blockType = Wasm::TYPE_I64;
+	if(access.accessSize == 16) blockType = Wasm::TYPE_V128;
+
+	PrepareSymbolDef(dst);
+	BeginPagedAccess(src1, access, blockType);
+	switch(access.accessSize)
+	{
+	case 1:
+		m_functionStream.Write8(Wasm::INST_I32_LOAD8_U);
+		WritePagedMemArg(src1, access, 0x00);
+		break;
+	case 2:
+		m_functionStream.Write8(Wasm::INST_I32_LOAD16_U);
+		WritePagedMemArg(src1, access, 0x01);
+		break;
+	case 4:
+		m_functionStream.Write8(Wasm::INST_I32_LOAD);
+		WritePagedMemArg(src1, access, 0x02);
+		break;
+	case 8:
+		m_functionStream.Write8(Wasm::INST_I64_LOAD);
+		WritePagedMemArg(src1, access, 0x03);
+		break;
+	case 16:
+		m_functionStream.Write8(Wasm::INST_PREFIX_SIMD);
+		m_functionStream.Write8(Wasm::INST_V128_LOAD);
+		WritePagedMemArg(src1, access, 0x04);
+		break;
+	default:
+		assert(false);
+		break;
+	}
+	m_functionStream.Write8(Wasm::INST_ELSE);
+	if(access.accessSize == 16)
+	{
+		PushScratchAddress(access);
+	}
+	PushContext();
+	PushPagedAddress(src1);
+	EmitFunctionCall(fctInfo);
+	if(access.accessSize == 16)
+	{
+		PushContext();
+		m_functionStream.Write8(Wasm::INST_PREFIX_SIMD);
+		m_functionStream.Write8(Wasm::INST_V128_LOAD);
+		m_functionStream.Write8(0x04);
+		CWasmModuleBuilder::WriteULeb128(m_functionStream, access.scratchOffset);
+	}
+	m_functionStream.Write8(Wasm::INST_END);
+	CommitSymbol(dst);
+}
+
+void CCodeGen_Wasm::Emit_StorePaged(const STATEMENT& statement)
+{
+	auto src1 = statement.src1->GetSymbol().get();
+	auto src2 = statement.src2->GetSymbol().get();
+	const auto& access = *reinterpret_cast<const PAGED_ACCESS*>(statement.src3->GetSymbol()->GetConstantPtr());
+	auto fctInfo = CWasmFunctionRegistry::FindFunction(access.function);
+
+	BeginPagedAccess(src1, access, Wasm::BLOCK_TYPE_VOID);
+	PrepareSymbolUse(src2);
+	switch(access.accessSize)
+	{
+	case 1:
+		m_functionStream.Write8(Wasm::INST_I32_STORE8);
+		WritePagedMemArg(src1, access, 0x00);
+		break;
+	case 2:
+		m_functionStream.Write8(Wasm::INST_I32_STORE16);
+		WritePagedMemArg(src1, access, 0x01);
+		break;
+	case 4:
+		m_functionStream.Write8(Wasm::INST_I32_STORE);
+		WritePagedMemArg(src1, access, 0x02);
+		break;
+	case 8:
+		m_functionStream.Write8(Wasm::INST_I64_STORE);
+		WritePagedMemArg(src1, access, 0x03);
+		break;
+	case 16:
+		m_functionStream.Write8(Wasm::INST_PREFIX_SIMD);
+		m_functionStream.Write8(Wasm::INST_V128_STORE);
+		WritePagedMemArg(src1, access, 0x04);
+		break;
+	default:
+		assert(false);
+		break;
+	}
+	m_functionStream.Write8(Wasm::INST_ELSE);
+	if(access.accessSize == 16)
+	{
+		PushContext();
+		PrepareSymbolUse(src2);
+		m_functionStream.Write8(Wasm::INST_PREFIX_SIMD);
+		m_functionStream.Write8(Wasm::INST_V128_STORE);
+		m_functionStream.Write8(0x04);
+		CWasmModuleBuilder::WriteULeb128(m_functionStream, access.scratchOffset);
+	}
+	PushContext();
+	if(access.accessSize == 16)
+	{
+		PushScratchAddress(access);
+	}
+	else
+	{
+		PrepareSymbolUse(src2);
+	}
+	PushPagedAddress(src1);
+	EmitFunctionCall(fctInfo);
+	m_functionStream.Write8(Wasm::INST_END);
 }
 
 void CCodeGen_Wasm::Emit_Jmp(const STATEMENT& statement)
@@ -1172,6 +1424,8 @@ void CCodeGen_Wasm::Emit_CondJmp_AnyAny(const STATEMENT& statement)
 
 	PrepareSymbolUse(src1);
 	PrepareSymbolUse(src2);
+
+	m_nextIfHint = statement.branchHint;
 
 	//We use the reverse condition because jmpCondition is the condition to skip
 	switch(statement.jmpCondition)

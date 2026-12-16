@@ -30,6 +30,8 @@ void CSelectTest::Run()
 		TEST_VERIFY(m_context.resultExtern == ((m_context.cmp0 <= m_context.cmp1) ? VALUE_TRUE : VALUE_FALSE));
 		TEST_VERIFY(m_context.overwriteSrc2 == ((m_context.cmp0 <= m_context.cmp1) ? ~0U : VALUE_FALSE))
 		TEST_VERIFY(m_context.overwriteSrc3 == ((m_context.cmp0 <= m_context.cmp1) ? VALUE_TRUE : ~0U));
+		TEST_VERIFY(m_context.resultCstTrue == VALUE_TRUE);
+		TEST_VERIFY(m_context.resultCstFalse == VALUE_FALSE);
 	}
 
 	{
@@ -45,6 +47,8 @@ void CSelectTest::Run()
 		TEST_VERIFY(m_context.resultExtern == ((m_context.cmp0 <= m_context.cmp1) ? VALUE_TRUE : VALUE_FALSE));
 		TEST_VERIFY(m_context.overwriteSrc2 == ((m_context.cmp0 <= m_context.cmp1) ? ~0U : VALUE_FALSE))
 		TEST_VERIFY(m_context.overwriteSrc3 == ((m_context.cmp0 <= m_context.cmp1) ? VALUE_TRUE : ~0U));
+		TEST_VERIFY(m_context.resultCstTrue == VALUE_TRUE);
+		TEST_VERIFY(m_context.resultCstFalse == VALUE_FALSE);
 	}
 }
 
@@ -107,6 +111,24 @@ void CSelectTest::Compile(Jitter::CJitter& jitter)
 			jitter.PushRel(offsetof(CONTEXT, valueFalse));
 			jitter.Select();
 			jitter.PullRel(offsetof(CONTEXT, resultExtern));
+		}
+
+		{
+			jitter.PushCst(0);
+			jitter.PushCst(0);
+			jitter.Cmp(Jitter::CONDITION_EQ);
+			jitter.PushRel(offsetof(CONTEXT, valueTrue));
+			jitter.PushRel(offsetof(CONTEXT, valueFalse));
+			jitter.Select();
+			jitter.PullRel(offsetof(CONTEXT, resultCstTrue));
+
+			jitter.PushCst(0);
+			jitter.PushCst(1);
+			jitter.Cmp(Jitter::CONDITION_EQ);
+			jitter.PushRel(offsetof(CONTEXT, valueTrue));
+			jitter.PushRel(offsetof(CONTEXT, valueFalse));
+			jitter.Select();
+			jitter.PullRel(offsetof(CONTEXT, resultCstFalse));
 		}
 	}
 	jitter.End();

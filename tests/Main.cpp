@@ -56,6 +56,7 @@
 #include "LzcTest.h"
 #include "NestedIfTest.h"
 #include "ExternJumpTest.h"
+#include "PagedAccessTest.h"
 
 typedef std::function<CTest*()> TestFactoryFunction;
 
@@ -202,7 +203,11 @@ static const TestFactoryFunction s_factories[] =
 	[] () { return new CMemAccess64Test(false); },
 	[] () { return new CMemAccess64Test(true); },
 	[] () { return new CCall64Test(); },
-	[] () { return new CExternJumpTest(); }
+	[] () { return new CExternJumpTest(); },
+	[] () { return new CPagedAccessTest(false, false); },
+	[] () { return new CPagedAccessTest(false, true); },
+	[] () { return new CPagedAccessTest(true, false); },
+	[] () { return new CPagedAccessTest(true, true); },
 };
 // clang-format on
 
@@ -210,6 +215,7 @@ void PrepareExternalFunctions()
 {
 	CCrc32Test::PrepareExternalFunctions();
 	CExternJumpTest::PrepareExternalFunctions();
+	CPagedAccessTest::PrepareExternalFunctions();
 	CCall64Test::PrepareExternalFunctions();
 	CRegAllocTempTest::PrepareExternalFunctions();
 }

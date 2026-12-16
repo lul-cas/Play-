@@ -51,6 +51,7 @@ namespace Wasm
 	enum INST_CODE
 	{
 		INST_UNREACHABLE = 0x00,
+		INST_NOP = 0x01,
 		INST_BLOCK = 0x02,
 		INST_LOOP = 0x03,
 		INST_IF = 0x04,
@@ -66,6 +67,7 @@ namespace Wasm
 		INST_SELECT = 0x1B,
 		INST_LOCAL_GET = 0x20,
 		INST_LOCAL_SET = 0x21,
+		INST_LOCAL_TEE = 0x22,
 		INST_GLOBAL_GET = 0x23,
 		INST_I32_LOAD = 0x28,
 		INST_I64_LOAD = 0x29,

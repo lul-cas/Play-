@@ -45,6 +45,9 @@ namespace Jitter
 		OP_STORE8ATREF,
 		OP_STORE16ATREF,
 
+		OP_LOADPAGED,
+		OP_STOREPAGED,
+
 		OP_ADD64,
 		OP_SUB64,
 		OP_AND64,
@@ -176,6 +179,7 @@ namespace Jitter
 		OP_CONDJMP,
 		OP_EXTERNJMP,     //Pass control to another function with same signature (void (*)(void*)) and same input parameter
 		OP_EXTERNJMP_DYN, //Same as above, but destination can be changed at run time, cannot be used in AOT mode
+		OP_EXTERNJMP_IND,
 		OP_GOTO,
 		OP_BREAK,
 
@@ -197,6 +201,13 @@ namespace Jitter
 		CONDITION_GE,
 	};
 
+	enum BRANCH_HINT
+	{
+		BRANCH_HINT_NONE,
+		BRANCH_HINT_LIKELY,
+		BRANCH_HINT_UNLIKELY,
+	};
+
 	struct STATEMENT
 	{
 	public:
@@ -214,6 +225,7 @@ namespace Jitter
 		SymbolRefPtr dst;
 		uint32 jmpBlock;
 		CONDITION jmpCondition;
+		BRANCH_HINT branchHint = BRANCH_HINT_NONE;
 
 		template <typename F>
 		void VisitOperands(const F& visitor)
