@@ -1,5 +1,6 @@
 #include "Jitter_CodeGen_Wasm.h"
 
+#include <algorithm>
 #include <stdexcept>
 #include <set>
 
@@ -171,6 +172,36 @@ CCodeGen_Wasm::CONSTMATCHER CCodeGen_Wasm::g_constMatchers[] =
 };
 // clang-format on
 
+std::vector<std::string> CWasmFunctionRegistry::m_signatures = {"vi"};
+
+void CWasmFunctionRegistry::AddSignatures(CWasmModuleBuilder& moduleBuilder)
+{
+	for(const auto& signature : m_signatures)
+	{
+		CWasmModuleBuilder::FUNCTION_TYPE functionType;
+		for(uint32 i = 0; i < signature.size(); i++)
+		{
+			auto& types = (i == 0) ? functionType.results : functionType.params;
+			switch(signature[i])
+			{
+			case 'v':
+				assert(i == 0);
+				break;
+			case 'i':
+				types.push_back(Wasm::TYPE_I32);
+				break;
+			case 'j':
+				types.push_back(Wasm::TYPE_I64);
+				break;
+			default:
+				assert(false);
+				break;
+			}
+		}
+		moduleBuilder.AddFunctionType(std::move(functionType));
+	}
+}
+
 #ifdef __EMSCRIPTEN__
 
 EM_JS(bool, WasmHasTailCalls, (), {
@@ -199,6 +230,12 @@ void CWasmFunctionRegistry::RegisterFunction(uintptr_t functionPtr, const char* 
 	WASM_FUNCTION_INFO functionInfo;
 	functionInfo.id = static_cast<int32>(functionPtr);
 	functionInfo.signature = functionSig;
+	auto signatureIterator = std::find(m_signatures.begin(), m_signatures.end(), functionInfo.signature);
+	functionInfo.signatureIndex = static_cast<uint32>(signatureIterator - m_signatures.begin());
+	if(signatureIterator == m_signatures.end())
+	{
+		m_signatures.push_back(functionInfo.signature);
+	}
 	m_functions.insert(std::make_pair(functionPtr, functionInfo));
 }
 
@@ -261,8 +298,8 @@ void CCodeGen_Wasm::GenerateCode(const StatementList& statements, unsigned int s
 	assert((stackSize & 0x3) == 0);
 
 	m_functionStream.ResetBuffer();
-	m_signatures.clear();
 	m_linkTargets.clear();
+	m_linkReferences.clear();
 	m_labelFlows.clear();
 	m_temporaryLocations.clear();
 	m_localI32Count = 0;
@@ -275,7 +312,7 @@ void CCodeGen_Wasm::GenerateCode(const StatementList& statements, unsigned int s
 	m_loopBlock = -1;
 
 	BuildLabelFlows(statements);
-	PrepareSignatures(moduleBuilder, statements);
+	CWasmFunctionRegistry::AddSignatures(moduleBuilder);
 	PrepareLocalVars(statements);
 
 	for(auto statementIterator = statements.begin(); statementIterator != statements.end(); statementIterator++)
@@ -325,8 +362,10 @@ void CCodeGen_Wasm::GenerateCode(const StatementList& statements, unsigned int s
 	function.localF32Count = m_localF32Count;
 	function.localV128Count = m_localV128Count;
 
+	function.linkTargets = m_linkTargets;
+	function.linkReferences = m_linkReferences;
+
 	moduleBuilder.AddFunction(std::move(function));
-	moduleBuilder.SetLinkTargets(m_linkTargets);
 	moduleBuilder.WriteModule(*m_stream);
 
 	assert(m_params.empty());
@@ -526,71 +565,6 @@ void CCodeGen_Wasm::BuildLabelFlows(const StatementList& statements)
 		}
 	}
 #endif
-}
-
-void CCodeGen_Wasm::PrepareSignatures(CWasmModuleBuilder& moduleBuilder, const StatementList& statements)
-{
-	//Register this function's signature
-	RegisterSignature(moduleBuilder, "vi");
-
-	for(const auto& statement : statements)
-	{
-		if(statement.op != OP_CALL) continue;
-
-		auto src1 = statement.src1->GetSymbol().get();
-		assert(src1->m_type == SYM_CONSTANTPTR);
-
-		auto fctInfo = CWasmFunctionRegistry::FindFunction(src1->m_valueLow);
-		assert(fctInfo);
-
-		assert(!fctInfo->signature.empty());
-
-		auto signatureIterator = m_signatures.find(fctInfo->signature);
-		if(signatureIterator == std::end(m_signatures))
-		{
-			RegisterSignature(moduleBuilder, fctInfo->signature);
-		}
-	}
-}
-
-void CCodeGen_Wasm::RegisterSignature(CWasmModuleBuilder& moduleBuilder, std::string signature)
-{
-	CWasmModuleBuilder::FUNCTION_TYPE functionType;
-
-	switch(signature[0])
-	{
-	case 'v':
-		break;
-	case 'i':
-		functionType.results.push_back(Wasm::TYPE_I32);
-		break;
-	case 'j':
-		functionType.results.push_back(Wasm::TYPE_I64);
-		break;
-	default:
-		assert(false);
-		break;
-	}
-
-	for(uint32 i = 1; i < signature.size(); i++)
-	{
-		switch(signature[i])
-		{
-		case 'i':
-			functionType.params.push_back(Wasm::TYPE_I32);
-			break;
-		case 'j':
-			functionType.params.push_back(Wasm::TYPE_I64);
-			break;
-		default:
-			assert(false);
-			break;
-		}
-	}
-
-	moduleBuilder.AddFunctionType(std::move(functionType));
-
-	m_signatures.insert(std::make_pair(signature, static_cast<uint32>(m_signatures.size())));
 }
 
 void CCodeGen_Wasm::PrepareLocalVars(const StatementList& statements)
@@ -1118,16 +1092,12 @@ void CCodeGen_Wasm::Emit_Call(const STATEMENT& statement)
 	}
 
 	auto fctInfo = CWasmFunctionRegistry::FindFunction(src1->m_valueLow);
-	auto sigIdxIterator = m_signatures.find(fctInfo->signature);
-	assert(sigIdxIterator != std::end(m_signatures));
-	auto sigIdx = sigIdxIterator->second;
-
 	m_functionStream.Write8(Wasm::INST_I32_CONST);
 	CWasmModuleBuilder::WriteSLeb128(m_functionStream, fctInfo->id);
 
 	m_functionStream.Write8(Wasm::INST_CALL_INDIRECT);
-	m_functionStream.Write8(sigIdx); //Signature index
-	m_functionStream.Write8(0x00);   //Table index
+	CWasmModuleBuilder::WriteULeb128(m_functionStream, fctInfo->signatureIndex);
+	m_functionStream.Write8(0x00); //Table index
 
 	bool hasReturnValue = (fctInfo->signature[0] != 'v');
 	if(hasReturnValue && !m_isReturnValueUsed)
@@ -1144,12 +1114,9 @@ void CCodeGen_Wasm::Emit_RetVal_Tmp(const STATEMENT& statement)
 
 void CCodeGen_Wasm::EmitTailCall()
 {
-	auto sigIdxIterator = m_signatures.find("vi");
-	assert(sigIdxIterator != std::end(m_signatures));
-
 	m_functionStream.Write8(HasTailCalls() ? Wasm::INST_RETURN_CALL_INDIRECT : Wasm::INST_CALL_INDIRECT);
-	m_functionStream.Write8(sigIdxIterator->second); //Signature index
-	m_functionStream.Write8(0x00);                   //Table index
+	m_functionStream.Write8(0x00); //Signature index
+	m_functionStream.Write8(0x00); //Table index
 	m_functionStream.Write8(Wasm::INST_RETURN);
 }
 
@@ -1187,7 +1154,10 @@ void CCodeGen_Wasm::Emit_ExternJmpDynamic(const STATEMENT& statement)
 
 	PushContext();
 
+	//Index is padded to leave enough room for the address when functions are merged
+	m_linkReferences.push_back(static_cast<uint32>(m_functionStream.GetSize()));
 	m_functionStream.Write8(Wasm::INST_GLOBAL_GET);
+	m_functionStream.Write32(0x80808080);
 	m_functionStream.Write8(0x00);
 	m_functionStream.Write8(Wasm::INST_I32_LOAD);
 	m_functionStream.Write8(0x02);

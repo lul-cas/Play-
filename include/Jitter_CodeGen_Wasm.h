@@ -15,12 +15,15 @@ namespace Jitter
 		{
 			int32 id = 0;
 			std::string signature;
+			uint32 signatureIndex = 0;
 		};
 
 		static void RegisterFunction(uintptr_t, const char*);
 		static const WASM_FUNCTION_INFO* FindFunction(uintptr_t);
+		static void AddSignatures(CWasmModuleBuilder&);
 
 	private:
+		static std::vector<std::string> m_signatures;
 		static std::map<uintptr_t, WASM_FUNCTION_INFO> m_functions;
 	};
 
@@ -72,8 +75,6 @@ namespace Jitter
 		static CONSTMATCHER g_mdConstMatchers[];
 
 		void BuildLabelFlows(const StatementList&);
-		void PrepareSignatures(CWasmModuleBuilder&, const StatementList&);
-		void RegisterSignature(CWasmModuleBuilder&, std::string);
 		void PrepareLocalVars(const StatementList&);
 
 		uint32 GetTemporaryLocation(CSymbol*) const;
@@ -239,8 +240,8 @@ namespace Jitter
 		Framework::CStream* m_stream = nullptr;
 		Framework::CMemStream m_functionStream;
 		std::map<uint32, LABEL_FLOW> m_labelFlows;
-		std::map<std::string, uint32> m_signatures;
 		std::vector<uint32> m_linkTargets;
+		std::vector<uint32> m_linkReferences;
 		std::map<TemporaryInstance, uint32> m_temporaryLocations;
 		uint32 m_localI32Count = 0;
 		uint32 m_localI64Count = 0;

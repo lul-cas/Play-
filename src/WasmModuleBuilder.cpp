@@ -75,9 +75,82 @@ void CWasmModuleBuilder::AddFunction(FUNCTION function)
 	m_functions.push_back(std::move(function));
 }
 
-void CWasmModuleBuilder::SetLinkTargets(std::vector<uint32> linkTargets)
+void CWasmModuleBuilder::WriteHeader(Framework::CStream& stream)
 {
-	m_linkTargets = std::move(linkTargets);
+	stream.Write32(Wasm::BINARY_MAGIC);
+	stream.Write32(Wasm::BINARY_VERSION);
+}
+
+void CWasmModuleBuilder::WriteTypes(Framework::CStream& stream)
+{
+	uint32 sectionSize = 0;
+	sectionSize += GetULeb128Size(m_functionTypes.size());
+	for(const auto& functionType : m_functionTypes)
+	{
+		sectionSize +=
+		    1 + //Type
+		    GetULeb128Size(functionType.params.size()) +
+		    static_cast<uint32>(functionType.params.size()) +
+		    GetULeb128Size(functionType.results.size()) +
+		    static_cast<uint32>(functionType.results.size());
+	}
+
+	WriteSectionHeader(stream, Wasm::SECTION_ID_TYPE, sectionSize);
+
+	//Vector size
+	WriteULeb128(stream, m_functionTypes.size());
+
+	for(const auto& functionType : m_functionTypes)
+	{
+		stream.Write8(0x60); //Func
+
+		WriteULeb128(stream, functionType.params.size()); //Num params
+		for(uint32 i = 0; i < functionType.params.size(); i++)
+		{
+			stream.Write8(functionType.params[i]);
+		}
+
+		WriteULeb128(stream, functionType.results.size()); //Num results
+		for(uint32 i = 0; i < functionType.results.size(); i++)
+		{
+			stream.Write8(functionType.results[i]);
+		}
+	}
+}
+
+void CWasmModuleBuilder::WriteImports(Framework::CStream& stream, bool hasLinks)
+{
+	Framework::CMemStream section;
+
+	section.Write8(hasLinks ? 3 : 2); //Import vector size
+
+	//Import 0
+	WriteName(section, "env");    //Import module name
+	WriteName(section, "memory"); //Import field name
+	section.Write8(Wasm::IMPORT_EXPORT_TYPE_MEMORY);
+	section.Write8(0x03);         //Limit type 3 (0x01 = has max, 0x02 = is shared?)
+	section.Write8(0x01);         //Min
+	WriteULeb128(section, 32768); //Max (default Emscripten value)
+
+	//Import 1
+	WriteName(section, "env");
+	WriteName(section, "fctTable");
+	section.Write8(Wasm::IMPORT_EXPORT_TYPE_TABLE);
+	section.Write8(0x70); //Funcref
+	section.Write8(0x00); //Flags
+	section.Write8(0x01); //Initial
+
+	//Import 2
+	if(hasLinks)
+	{
+		WriteName(section, "env");
+		WriteName(section, "links");
+		section.Write8(Wasm::IMPORT_EXPORT_TYPE_GLOBAL);
+		section.Write8(Wasm::TYPE_I32);
+		section.Write8(0x00); //Immutable
+	}
+
+	WriteSection(stream, Wasm::SECTION_ID_IMPORT, section);
 }
 
 void CWasmModuleBuilder::WriteModule(Framework::CStream& stream)
@@ -85,75 +158,11 @@ void CWasmModuleBuilder::WriteModule(Framework::CStream& stream)
 	//We only support a single function at the moment
 	assert(m_functions.size() == 1);
 
-	stream.Write32(Wasm::BINARY_MAGIC);
-	stream.Write32(Wasm::BINARY_VERSION);
+	MERGE_INFO mergeInfo;
 
-	//Section "Type"
-	{
-		uint32 sectionSize = 0;
-		sectionSize += GetULeb128Size(m_functionTypes.size());
-		for(const auto& functionType : m_functionTypes)
-		{
-			sectionSize +=
-			    1 + //Type
-			    GetULeb128Size(functionType.params.size()) +
-			    static_cast<uint32>(functionType.params.size()) +
-			    GetULeb128Size(functionType.results.size()) +
-			    static_cast<uint32>(functionType.results.size());
-		}
-
-		WriteSectionHeader(stream, Wasm::SECTION_ID_TYPE, sectionSize);
-
-		//Vector size
-		WriteULeb128(stream, m_functionTypes.size());
-
-		for(const auto& functionType : m_functionTypes)
-		{
-			stream.Write8(0x60); //Func
-
-			WriteULeb128(stream, functionType.params.size()); //Num params
-			for(uint32 i = 0; i < functionType.params.size(); i++)
-			{
-				stream.Write8(functionType.params[i]);
-			}
-
-			WriteULeb128(stream, functionType.results.size()); //Num results
-			for(uint32 i = 0; i < functionType.results.size(); i++)
-			{
-				stream.Write8(functionType.results[i]);
-			}
-		}
-	}
-
-	//Section "Import"
-	{
-		WriteSectionHeader(stream, Wasm::SECTION_ID_IMPORT, 0x30);
-
-		stream.Write8(3); //Import vector size
-
-		//Import 0
-		WriteName(stream, "env");    //Import module name
-		WriteName(stream, "memory"); //Import field name
-		stream.Write8(Wasm::IMPORT_EXPORT_TYPE_MEMORY);
-		stream.Write8(0x03);         //Limit type 3 (0x01 = has max, 0x02 = is shared?)
-		stream.Write8(0x01);         //Min
-		WriteULeb128(stream, 32768); //Max (default Emscripten value)
-
-		//Import 1
-		WriteName(stream, "env");
-		WriteName(stream, "fctTable");
-		stream.Write8(Wasm::IMPORT_EXPORT_TYPE_TABLE);
-		stream.Write8(0x70); //Funcref
-		stream.Write8(0x00); //Flags
-		stream.Write8(0x01); //Initial
-
-		//Import 2
-		WriteName(stream, "env");
-		WriteName(stream, "links");
-		stream.Write8(Wasm::IMPORT_EXPORT_TYPE_GLOBAL);
-		stream.Write8(Wasm::TYPE_I32);
-		stream.Write8(0x00); //Immutable
-	}
+	WriteHeader(stream);
+	WriteTypes(stream);
+	WriteImports(stream, true);
 
 	//Section "Function"
 	{
@@ -205,6 +214,12 @@ void CWasmModuleBuilder::WriteModule(Framework::CStream& stream)
 
 		//Function 0
 		WriteULeb128(stream, functionBodySize); //Function body size
+		mergeInfo.bodyOffset = static_cast<uint32>(stream.Tell());
+		mergeInfo.bodySize = functionBodySize;
+		for(auto linkReference : function.linkReferences)
+		{
+			mergeInfo.linkReferences[mergeInfo.linkReferenceCount++] = linkReference + localDeclSize;
+		}
 		WriteULeb128(stream, localDeclCount);   //Local declaration count
 		if(function.localI32Count != 0)
 		{
@@ -230,9 +245,10 @@ void CWasmModuleBuilder::WriteModule(Framework::CStream& stream)
 		stream.Write(function.code.data(), function.code.size());
 	}
 
-	if(!m_linkTargets.empty())
+	const auto& linkTargets = m_functions[0].linkTargets;
+	if(!linkTargets.empty())
 	{
-		uint32 dataSize = static_cast<uint32>(m_linkTargets.size() * sizeof(uint32));
+		uint32 dataSize = static_cast<uint32>(linkTargets.size() * sizeof(uint32));
 
 		WriteSectionHeader(stream, Wasm::SECTION_ID_DATA, 5 + GetULeb128Size(dataSize) + dataSize);
 
@@ -242,8 +258,75 @@ void CWasmModuleBuilder::WriteModule(Framework::CStream& stream)
 		stream.Write8(0);
 		stream.Write8(Wasm::INST_END);
 		WriteULeb128(stream, dataSize);
-		stream.Write(m_linkTargets.data(), dataSize);
+		stream.Write(linkTargets.data(), dataSize);
 	}
+
+	//Kept at the end of the module so that it can be found without parsing
+	{
+		Framework::CMemStream section;
+		WriteName(section, "merge");
+		section.Write(&mergeInfo, sizeof(mergeInfo));
+		WriteSection(stream, Wasm::SECTION_ID_CUSTOM, section);
+	}
+}
+
+void CWasmModuleBuilder::WriteMergedModule(Framework::CStream& stream, const std::vector<MERGED_FUNCTION>& functions)
+{
+	WriteHeader(stream);
+	WriteTypes(stream);
+	WriteImports(stream, false);
+
+	Framework::CMemStream functionSection;
+	Framework::CMemStream elementSection;
+	Framework::CMemStream codeSection;
+	WriteULeb128(functionSection, functions.size());
+	WriteULeb128(elementSection, functions.size());
+	WriteULeb128(codeSection, functions.size());
+
+	for(uint32 i = 0; i < functions.size(); i++)
+	{
+		const auto& function = functions[i];
+
+		functionSection.Write8(0);
+
+		elementSection.Write8(0);
+		elementSection.Write8(Wasm::INST_I32_CONST);
+		WriteSLeb128(elementSection, static_cast<int32>(function.tableIndex));
+		elementSection.Write8(Wasm::INST_END);
+		elementSection.Write8(1);
+		WriteULeb128(elementSection, i);
+
+		MERGE_INFO mergeInfo;
+		assert(function.moduleSize > sizeof(mergeInfo));
+		memcpy(&mergeInfo, function.module + function.moduleSize - sizeof(mergeInfo), sizeof(mergeInfo));
+
+		FunctionCode body(function.module + mergeInfo.bodyOffset, function.module + mergeInfo.bodyOffset + mergeInfo.bodySize);
+		for(uint32 j = 0; j < mergeInfo.linkReferenceCount; j++)
+		{
+			auto reference = body.data() + mergeInfo.linkReferences[j];
+			assert(reference[0] == Wasm::INST_GLOBAL_GET);
+			int32 value = static_cast<int32>(function.linksAddress);
+			reference[0] = Wasm::INST_I32_CONST;
+			for(uint32 k = 0; k < 4; k++)
+			{
+				reference[k + 1] = ((value >> (k * 7)) & 0x7F) | 0x80;
+			}
+			reference[5] = (value >> 28) & 0x7F;
+		}
+
+		WriteULeb128(codeSection, body.size());
+		codeSection.Write(body.data(), body.size());
+	}
+
+	WriteSection(stream, Wasm::SECTION_ID_FUNCTION, functionSection);
+	WriteSection(stream, Wasm::SECTION_ID_ELEMENT, elementSection);
+	WriteSection(stream, Wasm::SECTION_ID_CODE, codeSection);
+}
+
+void CWasmModuleBuilder::WriteSection(Framework::CStream& stream, uint8 sectionId, Framework::CMemStream& section)
+{
+	WriteSectionHeader(stream, sectionId, section.GetSize());
+	stream.Write(section.GetBuffer(), section.GetSize());
 }
 
 void CWasmModuleBuilder::WriteSectionHeader(Framework::CStream& stream, uint8 sectionId, uint32 size)

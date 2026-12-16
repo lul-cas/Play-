@@ -3,7 +3,6 @@
 #include "Types.h"
 
 #if defined(__EMSCRIPTEN__)
-#include <emscripten/bind.h>
 #include <memory>
 #endif
 
@@ -45,9 +44,8 @@ private:
 	void* m_code;
 	size_t m_size;
 #if defined(__EMSCRIPTEN__)
-	void CreateFunction();
+	struct WASM_FUNCTION;
 
-	emscripten::val m_wasmModule;
-	std::unique_ptr<uint32[]> m_links;
+	std::unique_ptr<WASM_FUNCTION> m_wasmFunction;
 #endif
 };

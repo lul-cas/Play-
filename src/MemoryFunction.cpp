@@ -44,10 +44,15 @@
 #include <sys/mman.h>
 #include <pthread.h>
 #elif defined(MEMFUNC_USE_WASM)
+#include <vector>
+#include "Jitter_CodeGen_Wasm.h"
+#include "MemStream.h"
+#include "WasmModuleBuilder.h"
+
 EM_JS_DEPS(WasmMemoryFunction, "$addFunction,$removeFunction,$wasmTable");
-EM_JS(int, WasmCreateFunction, (emscripten::EM_VAL moduleHandle, uint32* links),
+EM_JS(int, WasmCreateFunction, (const void* code, size_t size, uint32* links),
 {
-	let module = Emval.toValue(moduleHandle);
+	let module = new WebAssembly.Module(HEAPU8.subarray(code, code + size));
 	let moduleInstance = new WebAssembly.Instance(module, {
 		env: {
 			memory: wasmMemory,
@@ -55,28 +60,78 @@ EM_JS(int, WasmCreateFunction, (emscripten::EM_VAL moduleHandle, uint32* links),
 			links : links
 		}
 	});
-	let fct = moduleInstance.exports.codeGenFunc;
-	let fctId = addFunction(fct, 'vi');
-	return fctId;
+	return addFunction(moduleInstance.exports.codeGenFunc, 'vi');
+});
+EM_JS(void, WasmReplaceFunctions, (const void* code, size_t size),
+{
+	let module = new WebAssembly.Module(HEAPU8.subarray(code, code + size));
+	new WebAssembly.Instance(module, {
+		env: {
+			memory: wasmMemory,
+			fctTable : wasmTable
+		}
+	});
 });
 EM_JS(void, WasmDeleteFunction, (int fctId),
 {
 	removeFunction(fctId);
 });
-EM_JS(emscripten::EM_VAL, WasmCreateModule, (uintptr_t code, uintptr_t size),
+
+struct CMemoryFunction::WASM_FUNCTION
 {
-	//var fs = require('fs');
-	let moduleBytes = HEAP8.subarray(code, code + size);
-	//fs.writeFileSync('module.wasm', moduleBytes);
-	//{
-	//	let bytesCopy = new Uint8Array(moduleBytes);
-	//	let blob = new Blob([bytesCopy], { type: "binary/octet-stream" });
-	//	let url = URL.createObjectURL(blob);
-	//	console.log(url);
-	//}
-	let module = new WebAssembly.Module(moduleBytes);
-	return Emval.toHandle(module);
-});
+	WASM_FUNCTION(const void* code, size_t size)
+	    : module(reinterpret_cast<const uint8*>(code), reinterpret_cast<const uint8*>(code) + size)
+	{
+		id = WasmCreateFunction(module.data(), module.size(), links);
+		pendingFunctions.push_back(this);
+		if(pendingFunctions.size() == MERGE_THRESHOLD)
+		{
+			MergePendingFunctions();
+		}
+	}
+
+	~WASM_FUNCTION()
+	{
+		WasmDeleteFunction(id);
+		auto pendingIterator = std::find(pendingFunctions.begin(), pendingFunctions.end(), this);
+		if(pendingIterator != pendingFunctions.end())
+		{
+			pendingFunctions.erase(pendingIterator);
+		}
+	}
+
+	//Engines give each module its own code pages and instance data. With thousands of
+	//single function modules, jumping between them keeps missing the CPU caches.
+	static void MergePendingFunctions()
+	{
+		std::vector<CWasmModuleBuilder::MERGED_FUNCTION> mergedFunctions;
+		for(const auto& function : pendingFunctions)
+		{
+			CWasmModuleBuilder::MERGED_FUNCTION mergedFunction;
+			mergedFunction.module = function->module.data();
+			mergedFunction.moduleSize = function->module.size();
+			mergedFunction.tableIndex = function->id;
+			mergedFunction.linksAddress = reinterpret_cast<uint32>(function->links);
+			mergedFunctions.push_back(mergedFunction);
+		}
+		pendingFunctions.clear();
+
+		Framework::CMemStream stream;
+		CWasmModuleBuilder moduleBuilder;
+		Jitter::CWasmFunctionRegistry::AddSignatures(moduleBuilder);
+		moduleBuilder.WriteMergedModule(stream, mergedFunctions);
+		WasmReplaceFunctions(stream.GetBuffer(), stream.GetSize());
+	}
+
+	static constexpr size_t MERGE_THRESHOLD = 64;
+	static thread_local std::vector<WASM_FUNCTION*> pendingFunctions;
+
+	std::vector<uint8> module;
+	uint32 links[MAX_DYNAMIC_JUMPS] = {};
+	int32 id = 0;
+};
+
+thread_local std::vector<CMemoryFunction::WASM_FUNCTION*> CMemoryFunction::WASM_FUNCTION::pendingFunctions;
 #else
 #error "No API to use for CMemoryFunction"
 #endif
@@ -130,9 +185,9 @@ CMemoryFunction::CMemoryFunction(const void* code, size_t size)
 	pthread_jit_write_protect_np(true);
 #endif
 #elif defined(MEMFUNC_USE_WASM)
-	m_wasmModule = emscripten::val::take_ownership(WasmCreateModule(reinterpret_cast<uintptr_t>(code), size));
+	m_wasmFunction = std::make_unique<WASM_FUNCTION>(code, size);
 	m_size = size;
-	CreateFunction();
+	m_code = reinterpret_cast<void*>(m_wasmFunction->id);
 #endif
 	ClearCache();
 #if !defined(MEMFUNC_USE_WASM)
@@ -167,15 +222,11 @@ void CMemoryFunction::Reset()
 #elif defined(MEMFUNC_USE_MMAP)
 		munmap(m_code, m_size);
 #elif defined(MEMFUNC_USE_WASM)
-		WasmDeleteFunction(reinterpret_cast<int>(m_code));
+		m_wasmFunction.reset();
 #endif
 	}
 	m_code = nullptr;
 	m_size = 0;
-#if defined(MEMFUNC_USE_WASM)
-	m_wasmModule = emscripten::val();
-	m_links.reset();
-#endif
 }
 
 bool CMemoryFunction::IsEmpty() const
@@ -189,8 +240,7 @@ CMemoryFunction& CMemoryFunction::operator =(CMemoryFunction&& rhs)
 	std::swap(m_code, rhs.m_code);
 	std::swap(m_size, rhs.m_size);
 #if defined(MEMFUNC_USE_WASM)
-	std::swap(m_wasmModule, rhs.m_wasmModule);
-	std::swap(m_links, rhs.m_links);
+	std::swap(m_wasmFunction, rhs.m_wasmFunction);
 #endif
 	return (*this);
 }
@@ -210,7 +260,7 @@ void* CMemoryFunction::GetCode() const
 void* CMemoryFunction::GetPatchBase() const
 {
 #if defined(MEMFUNC_USE_WASM)
-	return m_links.get();
+	return m_wasmFunction->links;
 #else
 	return m_code;
 #endif
@@ -242,22 +292,10 @@ void CMemoryFunction::EndModify()
 	ClearCache();
 }
 
-#if defined(MEMFUNC_USE_WASM)
-void CMemoryFunction::CreateFunction()
-{
-	m_links = std::make_unique<uint32[]>(MAX_DYNAMIC_JUMPS);
-	m_code = reinterpret_cast<void*>(WasmCreateFunction(m_wasmModule.as_handle(), m_links.get()));
-}
-#endif
-
 CMemoryFunction CMemoryFunction::CreateInstance()
 {
 #if defined(MEMFUNC_USE_WASM)
-	CMemoryFunction result;
-	result.m_wasmModule = m_wasmModule;
-	result.m_size = m_size;
-	result.CreateFunction();
-	return result;
+	return CMemoryFunction(m_wasmFunction->module.data(), m_wasmFunction->module.size());
 #else
 	return CMemoryFunction(GetCode(), GetSize());
 #endif
