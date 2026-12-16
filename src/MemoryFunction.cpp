@@ -44,14 +44,14 @@
 #include <sys/mman.h>
 #include <pthread.h>
 #elif defined(MEMFUNC_USE_WASM)
-EM_JS_DEPS(WasmMemoryFunction, "$addFunction,$removeFunction");
+EM_JS_DEPS(WasmMemoryFunction, "$addFunction,$removeFunction,$wasmTable");
 EM_JS(int, WasmCreateFunction, (emscripten::EM_VAL moduleHandle),
 {
 	let module = Emval.toValue(moduleHandle);
 	let moduleInstance = new WebAssembly.Instance(module, {
 		env: {
 			memory: wasmMemory,
-			fctTable : Module.codeGenImportTable
+			fctTable : wasmTable
 		}
 	});
 	let fct = moduleInstance.exports.codeGenFunc;

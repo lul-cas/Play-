@@ -167,45 +167,16 @@ CCodeGen_Wasm::CONSTMATCHER CCodeGen_Wasm::g_constMatchers[] =
 
 #ifdef __EMSCRIPTEN__
 
-#include <emscripten.h>
-// clang-format off
-EM_JS_DEPS(WasmRegisterExternFunction, "$convertJsFunctionToWasm");
-EM_JS(int, RegisterExternFunction, (const char* functionName, const char* functionSig), {
-	let fctName = UTF8ToString(functionName);
-	let fctSig = UTF8ToString(functionSig);
-	let fct = Module[fctName];
-	if(fct === undefined)
-	{
-		out(`Warning: Could not find function '${fctName}' (missing export?).`);
-	}
-	if(Module.codeGenImportTable === undefined) {
-		out("Creating import table...");
-		Module.codeGenImportTable = new WebAssembly.Table({
-			element: 'anyfunc',
-			initial: 32
-		});
-		Module.codeGenImportTableNextIndex = 0;
-	}
-	//TODO: Check how we can use the export from the WASM module directly
-	//instead of having to wrap the wrapper
-	let wrappedFct = convertJsFunctionToWasm(fct, fctSig);
-	let fctId = Module.codeGenImportTableNextIndex++;
-	Module.codeGenImportTable.set(fctId, wrappedFct);
-	out(`Registered function '${fctName}(${fctSig})' = > id = ${fctId}.`);
-	return fctId;
-});
-// clang-format on
-
 std::map<uintptr_t, CWasmFunctionRegistry::WASM_FUNCTION_INFO> CWasmFunctionRegistry::m_functions;
 
-void CWasmFunctionRegistry::RegisterFunction(uintptr_t functionPtr, const char* functionName, const char* functionSig)
+void CWasmFunctionRegistry::RegisterFunction(uintptr_t functionPtr, const char* functionSig)
 {
 	{
 		auto fctIterator = m_functions.find(functionPtr);
 		assert(fctIterator == m_functions.end());
 	}
 	WASM_FUNCTION_INFO functionInfo;
-	functionInfo.id = RegisterExternFunction(functionName, functionSig);
+	functionInfo.id = static_cast<int32>(functionPtr);
 	functionInfo.signature = functionSig;
 	m_functions.insert(std::make_pair(functionPtr, functionInfo));
 }
@@ -219,7 +190,7 @@ const CWasmFunctionRegistry::WASM_FUNCTION_INFO* CWasmFunctionRegistry::FindFunc
 
 #else
 
-void CWasmFunctionRegistry::RegisterFunction(uintptr_t functionPtr, const char* functionName, const char* functionSig)
+void CWasmFunctionRegistry::RegisterFunction(uintptr_t functionPtr, const char* functionSig)
 {
 }
 
@@ -1117,7 +1088,7 @@ void CCodeGen_Wasm::Emit_Call(const STATEMENT& statement)
 	auto sigIdx = sigIdxIterator->second;
 
 	m_functionStream.Write8(Wasm::INST_I32_CONST);
-	CWasmModuleBuilder::WriteULeb128(m_functionStream, fctInfo->id);
+	CWasmModuleBuilder::WriteSLeb128(m_functionStream, fctInfo->id);
 
 	m_functionStream.Write8(Wasm::INST_CALL_INDIRECT);
 	m_functionStream.Write8(sigIdx); //Signature index
@@ -1149,7 +1120,7 @@ void CCodeGen_Wasm::Emit_ExternJmp(const STATEMENT& statement)
 	auto sigIdx = sigIdxIterator->second;
 
 	m_functionStream.Write8(Wasm::INST_I32_CONST);
-	CWasmModuleBuilder::WriteULeb128(m_functionStream, fctInfo->id);
+	CWasmModuleBuilder::WriteSLeb128(m_functionStream, fctInfo->id);
 
 	m_functionStream.Write8(Wasm::INST_CALL_INDIRECT);
 	m_functionStream.Write8(sigIdx); //Signature index

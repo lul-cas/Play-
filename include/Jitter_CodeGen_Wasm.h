@@ -17,7 +17,7 @@ namespace Jitter
 			std::string signature;
 		};
 
-		static void RegisterFunction(uintptr_t, const char*, const char*);
+		static void RegisterFunction(uintptr_t, const char*);
 		static const WASM_FUNCTION_INFO* FindFunction(uintptr_t);
 
 	private:
