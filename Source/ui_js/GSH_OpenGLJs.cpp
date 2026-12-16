@@ -1,18 +1,36 @@
 #include "GSH_OpenGLJs.h"
+#include <cassert>
+#include <emscripten.h>
 
-CGSH_OpenGLJs::CGSH_OpenGLJs(EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context)
-    : m_context(context)
-{
-}
+EM_JS_DEPS(gsh_opengljs, "$GL");
 
-CGSH_OpenGL::FactoryFunction CGSH_OpenGLJs::GetFactoryFunction(EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context)
+EM_JS(EMSCRIPTEN_WEBGL_CONTEXT_HANDLE, createThreadContext, (), {
+	const attributes = { majorVersion: 2, minorVersion: 0, alpha: false };
+	const context = new OffscreenCanvas(1, 1).getContext("webgl2", attributes);
+	return context ? GL.registerContext(context, attributes) : 0;
+});
+
+EM_JS(void, resizeThreadContext, (int width, int height), {
+	const canvas = GLctx.canvas;
+	if (canvas.width !== width) canvas.width = width;
+	if (canvas.height !== height) canvas.height = height;
+});
+
+EM_JS(void, presentThreadContext, (), {
+	const bitmap = GLctx.canvas.transferToImageBitmap();
+	postMessage({ cmd: "callHandler", handler: "presentFrame", args: [bitmap] }, [bitmap]);
+});
+
+CGSH_OpenGL::FactoryFunction CGSH_OpenGLJs::GetFactoryFunction()
 {
-	return [context]() { return new CGSH_OpenGLJs(context); };
+	return []() { return new CGSH_OpenGLJs(); };
 }
 
 void CGSH_OpenGLJs::InitializeImpl()
 {
-	emscripten_webgl_make_context_current(m_context);
+	auto context = createThreadContext();
+	assert(context);
+	emscripten_webgl_make_context_current(context);
 	CGSH_OpenGL::InitializeImpl();
 }
 
@@ -23,10 +41,13 @@ void CGSH_OpenGLJs::ReleaseImpl()
 
 void CGSH_OpenGLJs::PresentBackbuffer()
 {
+	presentThreadContext();
 }
 
 void CGSH_OpenGLJs::FlipImpl(const DISPLAY_INFO& displayInfo)
 {
+	resizeThreadContext(m_presentationParams.windowWidth, m_presentationParams.windowHeight);
+
 	std::unique_lock<std::mutex> capturesLock(m_capturesMutex);
 	auto captureIterator = m_captures.find(m_presentCount++);
 	if(captureIterator == std::end(m_captures))

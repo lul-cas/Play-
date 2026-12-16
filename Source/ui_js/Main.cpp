@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <thread>
 #include <emscripten/bind.h>
 #include "Ps2VmJs.h"
 #include "GSH_OpenGLJs.h"
@@ -10,7 +11,6 @@
 
 CPs2VmJs* g_virtualMachine = nullptr;
 CGSHandler::NewFrameEvent::Connection g_gsNewFrameConnection;
-EMSCRIPTEN_WEBGL_CONTEXT_HANDLE g_context = 0;
 std::shared_ptr<CInputProviderEmscripten> g_inputProvider;
 CSH_OpenAL* g_soundHandler = nullptr;
 
@@ -38,30 +38,33 @@ EM_BOOL keyboardCallback(int eventType, const EmscriptenKeyboardEvent* keyEvent,
 	return true;
 }
 
+void initVideo()
+{
+	g_virtualMachine->CreateGSHandler(CGSH_OpenGLJs::GetFactoryFunction());
+
+	//Size here needs to match the size of the canvas in HTML file.
+
+	CGSHandler::PRESENTATION_PARAMS presentationParams;
+	presentationParams.mode = CGSHandler::PRESENTATION_MODE_FIT;
+	presentationParams.windowWidth = 640;
+	presentationParams.windowHeight = 480;
+
+	auto gs = g_virtualMachine->GetGSHandler();
+	gs->SetPresentationParams(presentationParams);
+	g_gsNewFrameConnection = gs->OnNewFrame.Connect(std::bind(&CStatsManager::OnGsNewFrame, &CStatsManager::GetInstance(), std::placeholders::_1));
+
+	MAIN_THREAD_ASYNC_EM_ASM({ Module["onVmReady"](); });
+}
+
 extern "C" void initVm()
 {
-	EmscriptenWebGLContextAttributes attr;
-	emscripten_webgl_init_context_attributes(&attr);
-	attr.majorVersion = 2;
-	attr.minorVersion = 0;
-	attr.alpha = false;
-	g_context = emscripten_webgl_create_context("#outputCanvas", &attr);
-	assert(g_context >= 0);
+	EM_ASM({
+		const context = document.getElementById("outputCanvas").getContext("bitmaprenderer");
+		Module["presentFrame"] = (bitmap) => context.transferFromImageBitmap(bitmap);
+	});
 
 	g_virtualMachine = new CPs2VmJs();
 	g_virtualMachine->Initialize();
-	g_virtualMachine->CreateGSHandler(CGSH_OpenGLJs::GetFactoryFunction(g_context));
-
-	{
-		//Size here needs to match the size of the canvas in HTML file.
-
-		CGSHandler::PRESENTATION_PARAMS presentationParams;
-		presentationParams.mode = CGSHandler::PRESENTATION_MODE_FIT;
-		presentationParams.windowWidth = 640;
-		presentationParams.windowHeight = 480;
-
-		g_virtualMachine->m_ee->m_gs->SetPresentationParams(presentationParams);
-	}
 
 	{
 		g_virtualMachine->CreatePadHandler(CPH_GenericInput::GetFactoryFunction());
@@ -108,8 +111,6 @@ extern "C" void initVm()
 		g_virtualMachine->CreateSoundHandler(CSH_OpenALProxy::GetFactoryFunction(g_soundHandler));
 	}
 
-	g_gsNewFrameConnection = g_virtualMachine->GetGSHandler()->OnNewFrame.Connect(std::bind(&CStatsManager::OnGsNewFrame, &CStatsManager::GetInstance(), std::placeholders::_1));
-
 	EMSCRIPTEN_RESULT result = EMSCRIPTEN_RESULT_SUCCESS;
 
 	result = emscripten_set_keydown_callback("#outputCanvas", nullptr, false, &keyboardCallback);
@@ -117,6 +118,8 @@ extern "C" void initVm()
 
 	result = emscripten_set_keyup_callback("#outputCanvas", nullptr, false, &keyboardCallback);
 	assert(result == EMSCRIPTEN_RESULT_SUCCESS);
+
+	std::thread(initVideo).detach();
 }
 
 void bootElf(std::string path)
