@@ -481,6 +481,7 @@ void CX86Assembler::WriteEdVdOp_66_0F(uint8 opcode, const CAddress& address, XMM
 	NewAddress.ModRm.nFnReg = registerId;
 	WriteByte(opcode);
 	NewAddress.Write(&m_tmpStream);
+	WriteLiteralPlaceholder(address);
 }
 
 void CX86Assembler::WriteEdVdOp_66_0F_64b(uint8 opcode, const CAddress& address, XMMREGISTER xmmRegisterId)
