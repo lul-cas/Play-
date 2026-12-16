@@ -5,7 +5,7 @@
 #include "Ps2VmJs.h"
 #include "GSH_OpenGLJs.h"
 #include "SH_AudioWorklet.h"
-#include "input/PH_GenericInput.h"
+#include "PH_GenericInputJs.h"
 #include "InputProviderEmscripten.h"
 #include "ui_shared/StatsManager.h"
 #include "AppConfig.h"
@@ -105,8 +105,8 @@ extern "C" void initVm()
 	g_virtualMachine->Initialize();
 
 	{
-		g_virtualMachine->CreatePadHandler(CPH_GenericInput::GetFactoryFunction());
-		auto padHandler = static_cast<CPH_GenericInput*>(g_virtualMachine->GetPadHandler());
+		g_virtualMachine->CreatePadHandler(CPH_GenericInputJs::GetFactoryFunction());
+		auto padHandler = static_cast<CPH_GenericInputJs*>(g_virtualMachine->GetPadHandler());
 		auto& bindingManager = padHandler->GetBindingManager();
 
 		g_inputProvider = std::make_shared<CInputProviderEmscripten>();
@@ -184,6 +184,11 @@ void saveState(std::string path)
 void loadState(std::string path)
 {
 	notifyStateResult(g_virtualMachine->LoadState(path));
+}
+
+void setGamepadInput(uint32 button, uint32 value)
+{
+	static_cast<CPH_GenericInputJs*>(g_virtualMachine->GetPadHandler())->SetGamepadInput(button, value);
 }
 
 void setEeFrequencyScale(uint32 numerator, uint32 denominator)
@@ -266,6 +271,7 @@ EMSCRIPTEN_BINDINGS(Play)
 	function("bootDiscImage", &bootDiscImage);
 	function("saveState", &saveState);
 	function("loadState", &loadState);
+	function("setGamepadInput", &setGamepadInput);
 	function("setEeFrequencyScale", &setEeFrequencyScale);
 	function("setEeSlowdownWhenLate", &setEeSlowdownWhenLate);
 	function("setMinDrawInterval", &setMinDrawInterval);

@@ -39,6 +39,8 @@ add_executable(Play
 	InputProviderEmscripten.cpp
 	InputProviderEmscripten.h
 	Main.cpp
+	PH_GenericInputJs.cpp
+	PH_GenericInputJs.h
 	Ps2VmJs.cpp
 	Ps2VmJs.h
 	SH_AudioWorklet.cpp
