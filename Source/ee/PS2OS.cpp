@@ -2886,7 +2886,11 @@ void CPS2OS::sc_GetCop0()
 //64
 void CPS2OS::sc_FlushCache()
 {
-	m_ee.m_executor->FlushInstructionCache();
+	uint32 operation = m_ee.m_State.nGPR[SC_PARAM0].nV[0];
+	if((operation == CACHE_INVALIDATE_INSTRUCTION) || (operation == CACHE_INVALIDATE_ALL))
+	{
+		m_ee.m_executor->FlushInstructionCache();
+	}
 }
 
 //70
