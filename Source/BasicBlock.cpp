@@ -308,14 +308,17 @@ void CBasicBlock::CompileEpilog(CMipsJitter* jitter, bool loopsOnItself)
 		}
 		else
 		{
-#if !defined(AOT_BUILD_CACHE) && !defined(__EMSCRIPTEN__) && !defined(BLOCK_TRACE)
-			jitter->PushRel(offsetof(CMIPS, m_State.nHasException));
-			jitter->PushCst(0);
-			jitter->BeginIf(Jitter::CONDITION_EQ);
+#if !defined(AOT_BUILD_CACHE) && !defined(BLOCK_TRACE)
+			if(jitter->GetCodeGen()->SupportsExternalJumps())
 			{
-				jitter->JumpToDynamic(reinterpret_cast<void*>(&BranchBlockTrampoline));
+				jitter->PushRel(offsetof(CMIPS, m_State.nHasException));
+				jitter->PushCst(0);
+				jitter->BeginIf(Jitter::CONDITION_EQ);
+				{
+					jitter->JumpToDynamic(reinterpret_cast<void*>(&BranchBlockTrampoline));
+				}
+				jitter->EndIf();
 			}
-			jitter->EndIf();
 #endif
 		}
 	}
@@ -326,14 +329,17 @@ void CBasicBlock::CompileEpilog(CMipsJitter* jitter, bool loopsOnItself)
 		jitter->Add();
 		jitter->PullRel(offsetof(CMIPS, m_State.nPC));
 
-#if !defined(AOT_BUILD_CACHE) && !defined(__EMSCRIPTEN__) && !defined(BLOCK_TRACE)
-		jitter->PushRel(offsetof(CMIPS, m_State.nHasException));
-		jitter->PushCst(0);
-		jitter->BeginIf(Jitter::CONDITION_EQ);
+#if !defined(AOT_BUILD_CACHE) && !defined(BLOCK_TRACE)
+		if(jitter->GetCodeGen()->SupportsExternalJumps())
 		{
-			jitter->JumpToDynamic(reinterpret_cast<void*>(&NextBlockTrampoline));
+			jitter->PushRel(offsetof(CMIPS, m_State.nHasException));
+			jitter->PushCst(0);
+			jitter->BeginIf(Jitter::CONDITION_EQ);
+			{
+				jitter->JumpToDynamic(reinterpret_cast<void*>(&NextBlockTrampoline));
+			}
+			jitter->EndIf();
 		}
-		jitter->EndIf();
 #endif
 	}
 	jitter->EndIf();
@@ -418,39 +424,39 @@ void CBasicBlock::SetOutLink(LINK_SLOT linkSlot, BlockOutLinkPointer link)
 
 void CBasicBlock::LinkBlock(LINK_SLOT linkSlot, CBasicBlock* otherBlock)
 {
-#if !defined(AOT_ENABLED) && !defined(__EMSCRIPTEN__) && !defined(BLOCK_TRACE)
+#if !defined(AOT_ENABLED) && !defined(BLOCK_TRACE)
+	if(!HasLinkSlot(linkSlot)) return;
 	assert(!IsEmpty());
 	assert(!otherBlock->IsEmpty());
 	assert(linkSlot < LINK_SLOT_MAX);
-	assert(m_linkBlockTrampolineOffset[linkSlot] != INVALID_LINK_SLOT);
 #ifdef _DEBUG
 	assert(m_linkBlock[linkSlot] == nullptr);
 	m_linkBlock[linkSlot] = otherBlock;
 #endif
 	auto patchValue = reinterpret_cast<uintptr_t>(otherBlock->m_function.GetCode());
-	auto code = reinterpret_cast<uint8*>(m_function.GetCode());
+	auto code = reinterpret_cast<uint8*>(m_function.GetPatchBase());
 	m_function.BeginModify();
 	*reinterpret_cast<uintptr_t*>(code + m_linkBlockTrampolineOffset[linkSlot]) = patchValue;
 	m_function.EndModify();
-#endif //!AOT_ENABLED && !__EMSCRIPTEN__
+#endif //!AOT_ENABLED && !BLOCK_TRACE
 }
 
 void CBasicBlock::UnlinkBlock(LINK_SLOT linkSlot)
 {
-#if !defined(AOT_ENABLED) && !defined(__EMSCRIPTEN__) && !defined(BLOCK_TRACE)
+#if !defined(AOT_ENABLED) && !defined(BLOCK_TRACE)
+	if(!HasLinkSlot(linkSlot)) return;
 	assert(!IsEmpty());
 	assert(linkSlot < LINK_SLOT_MAX);
-	assert(m_linkBlockTrampolineOffset[linkSlot] != INVALID_LINK_SLOT);
 #ifdef _DEBUG
 	assert(m_linkBlock[linkSlot] != nullptr);
 	m_linkBlock[linkSlot] = nullptr;
 #endif
 	auto patchValue = (linkSlot == LINK_SLOT_NEXT) ? reinterpret_cast<uintptr_t>(&NextBlockTrampoline) : reinterpret_cast<uintptr_t>(&BranchBlockTrampoline);
-	auto code = reinterpret_cast<uint8*>(m_function.GetCode());
+	auto code = reinterpret_cast<uint8*>(m_function.GetPatchBase());
 	m_function.BeginModify();
 	*reinterpret_cast<uintptr_t*>(code + m_linkBlockTrampolineOffset[linkSlot]) = patchValue;
 	m_function.EndModify();
-#endif //!AOT_ENABLED && !__EMSCRIPTEN__
+#endif //!AOT_ENABLED && !BLOCK_TRACE
 }
 
 void CBasicBlock::HandleExternalFunctionReference(uintptr_t symbol, uint32 offset, Jitter::CCodeGen::SYMBOL_REF_TYPE refType)
