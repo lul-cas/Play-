@@ -30,6 +30,7 @@ public:
 
 	void AddFunctionType(FUNCTION_TYPE);
 	void AddFunction(FUNCTION);
+	void SetLinkTargets(std::vector<uint32>);
 
 	void WriteModule(Framework::CStream&);
 
@@ -38,4 +39,5 @@ private:
 
 	std::vector<FUNCTION_TYPE> m_functionTypes;
 	std::vector<FUNCTION> m_functions;
+	std::vector<uint32> m_linkTargets;
 };

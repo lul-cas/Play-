@@ -209,6 +209,7 @@ static const TestFactoryFunction s_factories[] =
 void PrepareExternalFunctions()
 {
 	CCrc32Test::PrepareExternalFunctions();
+	CExternJumpTest::PrepareExternalFunctions();
 	CCall64Test::PrepareExternalFunctions();
 	CRegAllocTempTest::PrepareExternalFunctions();
 }

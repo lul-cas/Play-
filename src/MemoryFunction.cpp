@@ -45,13 +45,14 @@
 #include <pthread.h>
 #elif defined(MEMFUNC_USE_WASM)
 EM_JS_DEPS(WasmMemoryFunction, "$addFunction,$removeFunction,$wasmTable");
-EM_JS(int, WasmCreateFunction, (emscripten::EM_VAL moduleHandle),
+EM_JS(int, WasmCreateFunction, (emscripten::EM_VAL moduleHandle, uint32* links),
 {
 	let module = Emval.toValue(moduleHandle);
 	let moduleInstance = new WebAssembly.Instance(module, {
 		env: {
 			memory: wasmMemory,
-			fctTable : wasmTable
+			fctTable : wasmTable,
+			links : links
 		}
 	});
 	let fct = moduleInstance.exports.codeGenFunc;
@@ -131,7 +132,7 @@ CMemoryFunction::CMemoryFunction(const void* code, size_t size)
 #elif defined(MEMFUNC_USE_WASM)
 	m_wasmModule = emscripten::val::take_ownership(WasmCreateModule(reinterpret_cast<uintptr_t>(code), size));
 	m_size = size;
-	m_code = reinterpret_cast<void*>(WasmCreateFunction(m_wasmModule.as_handle()));
+	CreateFunction();
 #endif
 	ClearCache();
 #if !defined(MEMFUNC_USE_WASM)
@@ -173,6 +174,7 @@ void CMemoryFunction::Reset()
 	m_size = 0;
 #if defined(MEMFUNC_USE_WASM)
 	m_wasmModule = emscripten::val();
+	m_links.reset();
 #endif
 }
 
@@ -188,6 +190,7 @@ CMemoryFunction& CMemoryFunction::operator =(CMemoryFunction&& rhs)
 	std::swap(m_size, rhs.m_size);
 #if defined(MEMFUNC_USE_WASM)
 	std::swap(m_wasmModule, rhs.m_wasmModule);
+	std::swap(m_links, rhs.m_links);
 #endif
 	return (*this);
 }
@@ -202,6 +205,15 @@ void CMemoryFunction::operator()(void* context)
 void* CMemoryFunction::GetCode() const
 {
 	return m_code;
+}
+
+void* CMemoryFunction::GetPatchBase() const
+{
+#if defined(MEMFUNC_USE_WASM)
+	return m_links.get();
+#else
+	return m_code;
+#endif
 }
 
 size_t CMemoryFunction::GetSize() const
@@ -230,13 +242,21 @@ void CMemoryFunction::EndModify()
 	ClearCache();
 }
 
+#if defined(MEMFUNC_USE_WASM)
+void CMemoryFunction::CreateFunction()
+{
+	m_links = std::make_unique<uint32[]>(MAX_DYNAMIC_JUMPS);
+	m_code = reinterpret_cast<void*>(WasmCreateFunction(m_wasmModule.as_handle(), m_links.get()));
+}
+#endif
+
 CMemoryFunction CMemoryFunction::CreateInstance()
 {
 #if defined(MEMFUNC_USE_WASM)
 	CMemoryFunction result;
 	result.m_wasmModule = m_wasmModule;
 	result.m_size = m_size;
-	result.m_code = reinterpret_cast<void*>(WasmCreateFunction(m_wasmModule.as_handle()));
+	result.CreateFunction();
 	return result;
 #else
 	return CMemoryFunction(GetCode(), GetSize());

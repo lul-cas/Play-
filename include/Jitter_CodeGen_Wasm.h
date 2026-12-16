@@ -78,6 +78,8 @@ namespace Jitter
 
 		uint32 GetTemporaryLocation(CSymbol*) const;
 
+		void EmitTailCall();
+
 		void PushContext();
 
 		void PushRelativeAddress(CSymbol*);
@@ -153,6 +155,7 @@ namespace Jitter
 		void Emit_RetVal_Tmp(const STATEMENT&);
 
 		void Emit_ExternJmp(const STATEMENT&);
+		void Emit_ExternJmpDynamic(const STATEMENT&);
 
 		void Emit_Jmp(const STATEMENT&);
 		void Emit_CondJmp_AnyAny(const STATEMENT&);
@@ -237,6 +240,7 @@ namespace Jitter
 		Framework::CMemStream m_functionStream;
 		std::map<uint32, LABEL_FLOW> m_labelFlows;
 		std::map<std::string, uint32> m_signatures;
+		std::vector<uint32> m_linkTargets;
 		std::map<TemporaryInstance, uint32> m_temporaryLocations;
 		uint32 m_localI32Count = 0;
 		uint32 m_localI64Count = 0;

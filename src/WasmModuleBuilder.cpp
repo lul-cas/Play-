@@ -75,6 +75,11 @@ void CWasmModuleBuilder::AddFunction(FUNCTION function)
 	m_functions.push_back(std::move(function));
 }
 
+void CWasmModuleBuilder::SetLinkTargets(std::vector<uint32> linkTargets)
+{
+	m_linkTargets = std::move(linkTargets);
+}
+
 void CWasmModuleBuilder::WriteModule(Framework::CStream& stream)
 {
 	//We only support a single function at the moment
@@ -122,9 +127,9 @@ void CWasmModuleBuilder::WriteModule(Framework::CStream& stream)
 
 	//Section "Import"
 	{
-		WriteSectionHeader(stream, Wasm::SECTION_ID_IMPORT, 0x23);
+		WriteSectionHeader(stream, Wasm::SECTION_ID_IMPORT, 0x30);
 
-		stream.Write8(2); //Import vector size
+		stream.Write8(3); //Import vector size
 
 		//Import 0
 		WriteName(stream, "env");    //Import module name
@@ -141,6 +146,13 @@ void CWasmModuleBuilder::WriteModule(Framework::CStream& stream)
 		stream.Write8(0x70); //Funcref
 		stream.Write8(0x00); //Flags
 		stream.Write8(0x01); //Initial
+
+		//Import 2
+		WriteName(stream, "env");
+		WriteName(stream, "links");
+		stream.Write8(Wasm::IMPORT_EXPORT_TYPE_GLOBAL);
+		stream.Write8(Wasm::TYPE_I32);
+		stream.Write8(0x00); //Immutable
 	}
 
 	//Section "Function"
@@ -216,6 +228,21 @@ void CWasmModuleBuilder::WriteModule(Framework::CStream& stream)
 		}
 
 		stream.Write(function.code.data(), function.code.size());
+	}
+
+	if(!m_linkTargets.empty())
+	{
+		uint32 dataSize = static_cast<uint32>(m_linkTargets.size() * sizeof(uint32));
+
+		WriteSectionHeader(stream, Wasm::SECTION_ID_DATA, 5 + GetULeb128Size(dataSize) + dataSize);
+
+		stream.Write8(1);
+		stream.Write8(0);
+		stream.Write8(Wasm::INST_GLOBAL_GET);
+		stream.Write8(0);
+		stream.Write8(Wasm::INST_END);
+		WriteULeb128(stream, dataSize);
+		stream.Write(m_linkTargets.data(), dataSize);
 	}
 }
 

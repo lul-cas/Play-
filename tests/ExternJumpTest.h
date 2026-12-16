@@ -6,6 +6,8 @@
 class CExternJumpTest : public CTest
 {
 public:
+	static void PrepareExternalFunctions();
+
 	void Compile(Jitter::CJitter&) override;
 	void Run() override;
 

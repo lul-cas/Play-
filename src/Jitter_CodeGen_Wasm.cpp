@@ -3,6 +3,11 @@
 #include <stdexcept>
 #include <set>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+#include "MemoryFunction.h"
 #include "WasmDefs.h"
 #include "WasmModuleBuilder.h"
 
@@ -127,6 +132,7 @@ CCodeGen_Wasm::CONSTMATCHER CCodeGen_Wasm::g_constMatchers[] =
 	{ OP_RETVAL,         MATCH_TEMPORARY,      MATCH_NIL,            MATCH_NIL,           MATCH_NIL,      &CCodeGen_Wasm::Emit_RetVal_Tmp                             },
 
 	{ OP_EXTERNJMP,      MATCH_NIL,            MATCH_CONSTANTPTR,    MATCH_NIL,           MATCH_NIL,      &CCodeGen_Wasm::Emit_ExternJmp                              },
+	{ OP_EXTERNJMP_DYN,  MATCH_NIL,            MATCH_CONSTANTPTR,    MATCH_NIL,           MATCH_NIL,      &CCodeGen_Wasm::Emit_ExternJmpDynamic                       },
 
 	{ OP_JMP,            MATCH_NIL,            MATCH_NIL,            MATCH_NIL,           MATCH_NIL,      &CCodeGen_Wasm::Emit_Jmp                                    },
 
@@ -167,6 +173,21 @@ CCodeGen_Wasm::CONSTMATCHER CCodeGen_Wasm::g_constMatchers[] =
 
 #ifdef __EMSCRIPTEN__
 
+EM_JS(bool, WasmHasTailCalls, (), {
+	return WebAssembly.validate(new Uint8Array([
+		0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00,
+		0x01, 0x04, 0x01, 0x60, 0x00, 0x00,
+		0x03, 0x02, 0x01, 0x00,
+		0x0A, 0x06, 0x01, 0x04, 0x00, 0x12, 0x00, 0x0B
+	]));
+});
+
+static bool HasTailCalls()
+{
+	static const bool hasTailCalls = WasmHasTailCalls();
+	return hasTailCalls;
+}
+
 std::map<uintptr_t, CWasmFunctionRegistry::WASM_FUNCTION_INFO> CWasmFunctionRegistry::m_functions;
 
 void CWasmFunctionRegistry::RegisterFunction(uintptr_t functionPtr, const char* functionSig)
@@ -192,6 +213,11 @@ const CWasmFunctionRegistry::WASM_FUNCTION_INFO* CWasmFunctionRegistry::FindFunc
 }
 
 #else
+
+static bool HasTailCalls()
+{
+	return true;
+}
 
 void CWasmFunctionRegistry::RegisterFunction(uintptr_t functionPtr, const char* functionSig)
 {
@@ -236,6 +262,7 @@ void CCodeGen_Wasm::GenerateCode(const StatementList& statements, unsigned int s
 
 	m_functionStream.ResetBuffer();
 	m_signatures.clear();
+	m_linkTargets.clear();
 	m_labelFlows.clear();
 	m_temporaryLocations.clear();
 	m_localI32Count = 0;
@@ -299,6 +326,7 @@ void CCodeGen_Wasm::GenerateCode(const StatementList& statements, unsigned int s
 	function.localV128Count = m_localV128Count;
 
 	moduleBuilder.AddFunction(std::move(function));
+	moduleBuilder.SetLinkTargets(m_linkTargets);
 	moduleBuilder.WriteModule(*m_stream);
 
 	assert(m_params.empty());
@@ -335,7 +363,7 @@ bool CCodeGen_Wasm::CanHold128BitsReturnValueInRegisters() const
 
 bool CCodeGen_Wasm::SupportsExternalJumps() const
 {
-	return false;
+	return HasTailCalls();
 }
 
 bool CCodeGen_Wasm::SupportsCmpSelect() const
@@ -1114,6 +1142,17 @@ void CCodeGen_Wasm::Emit_RetVal_Tmp(const STATEMENT& statement)
 	PullTemporary(dst);
 }
 
+void CCodeGen_Wasm::EmitTailCall()
+{
+	auto sigIdxIterator = m_signatures.find("vi");
+	assert(sigIdxIterator != std::end(m_signatures));
+
+	m_functionStream.Write8(HasTailCalls() ? Wasm::INST_RETURN_CALL_INDIRECT : Wasm::INST_CALL_INDIRECT);
+	m_functionStream.Write8(sigIdxIterator->second); //Signature index
+	m_functionStream.Write8(0x00);                   //Table index
+	m_functionStream.Write8(Wasm::INST_RETURN);
+}
+
 void CCodeGen_Wasm::Emit_ExternJmp(const STATEMENT& statement)
 {
 	auto src1 = statement.src1->GetSymbol().get();
@@ -1122,18 +1161,39 @@ void CCodeGen_Wasm::Emit_ExternJmp(const STATEMENT& statement)
 
 	PushContext();
 
-	auto fctInfo = CWasmFunctionRegistry::FindFunction(src1->m_valueLow);
-	auto sigIdxIterator = m_signatures.find(fctInfo->signature);
-	assert(sigIdxIterator != std::end(m_signatures));
-	auto sigIdx = sigIdxIterator->second;
-
 	m_functionStream.Write8(Wasm::INST_I32_CONST);
-	CWasmModuleBuilder::WriteSLeb128(m_functionStream, fctInfo->id);
+	CWasmModuleBuilder::WriteSLeb128(m_functionStream, static_cast<int32>(src1->GetConstantPtr()));
 
-	m_functionStream.Write8(Wasm::INST_CALL_INDIRECT);
-	m_functionStream.Write8(sigIdx); //Signature index
-	m_functionStream.Write8(0x00);   //Table index
-	m_functionStream.Write8(Wasm::INST_RETURN);
+	EmitTailCall();
+}
+
+void CCodeGen_Wasm::Emit_ExternJmpDynamic(const STATEMENT& statement)
+{
+	auto src1 = statement.src1->GetSymbol().get();
+
+	assert(src1->m_type == SYM_CONSTANTPTR);
+
+	if(m_linkTargets.size() == CMemoryFunction::MAX_DYNAMIC_JUMPS)
+	{
+		throw std::runtime_error("Too many dynamic jumps in function.");
+	}
+
+	uint32 linkOffset = static_cast<uint32>(m_linkTargets.size() * sizeof(uint32));
+	m_linkTargets.push_back(static_cast<uint32>(src1->GetConstantPtr()));
+	if(m_externalSymbolReferencedHandler)
+	{
+		m_externalSymbolReferencedHandler(src1->GetConstantPtr(), linkOffset, CCodeGen::SYMBOL_REF_TYPE::NATIVE_POINTER);
+	}
+
+	PushContext();
+
+	m_functionStream.Write8(Wasm::INST_GLOBAL_GET);
+	m_functionStream.Write8(0x00);
+	m_functionStream.Write8(Wasm::INST_I32_LOAD);
+	m_functionStream.Write8(0x02);
+	CWasmModuleBuilder::WriteULeb128(m_functionStream, linkOffset);
+
+	EmitTailCall();
 }
 
 void CCodeGen_Wasm::Emit_Jmp(const STATEMENT& statement)

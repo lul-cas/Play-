@@ -1,6 +1,7 @@
 #include "ExternJumpTest.h"
 #include "MemStream.h"
 #include "offsetof_def.h"
+#include "Jitter_CodeGen_Wasm.h"
 
 #define TEST_CST_1 0x12
 #define TEST_CST_2 0xFF
@@ -11,6 +12,11 @@
 static void DumbFunctionCall(uint32 param)
 {
 	assert(param == TEST_RESULT_1);
+}
+
+void CExternJumpTest::PrepareExternalFunctions()
+{
+	Jitter::CWasmFunctionRegistry::RegisterFunction(reinterpret_cast<uintptr_t>(&DumbFunctionCall), "vi");
 }
 
 void CExternJumpTest::Compile(Jitter::CJitter& jitter)
