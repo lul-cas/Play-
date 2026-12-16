@@ -41,6 +41,7 @@ void CGSH_OpenGLJs::ReleaseImpl()
 
 void CGSH_OpenGLJs::PresentBackbuffer()
 {
+	glFlush();
 	presentThreadContext(std::chrono::duration<double, std::milli>(m_presentTime.time_since_epoch()).count());
 }
 
