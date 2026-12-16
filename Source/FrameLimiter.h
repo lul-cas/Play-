@@ -21,11 +21,13 @@ public:
 	void SetFrameRate(uint32);
 
 	TimePoint GetFrameEndTime() const;
+	bool IsLate() const;
 
 private:
 	enum
 	{
 		MAX_LATE_FRAMES = 4,
+		LATE_TOLERANCE_FRAMES = 1,
 	};
 
 	std::chrono::microseconds m_minFrameDuration = std::chrono::microseconds(0);

@@ -227,6 +227,11 @@ void CPS2VM::SetEeFrequencyScale(uint32 numerator, uint32 denominator)
 	ReloadFrameRateLimit();
 }
 
+void CPS2VM::SetEeSlowdownWhenLate(bool eeSlowdownWhenLate)
+{
+	m_eeSlowdownWhenLate = eeSlowdownWhenLate;
+}
+
 void CPS2VM::ReloadFrameRateLimit()
 {
 	uint32 hRefreshRate = PS2::GS_NTSC_HSYNC_FREQ;
@@ -720,10 +725,11 @@ void CPS2VM::UpdateEe()
 	CProfilerZone profilerZone(m_eeProfilerZone);
 #endif
 
+	uint32 eeFreqScaleDenominator = m_eeIsLate ? (m_eeFreqScaleNumerator * EE_LATE_FREQ_DIVIDER) : m_eeFreqScaleDenominator;
 	while(m_eeExecutionTicks > 0)
 	{
-		int quota = std::max<int>(1, m_eeExecutionTicks * m_eeFreqScaleNumerator / m_eeFreqScaleDenominator);
-		int executed = m_ee->ExecuteCpu(m_singleStepEe ? 1 : quota) * m_eeFreqScaleDenominator / m_eeFreqScaleNumerator;
+		int quota = std::max<int>(1, m_eeExecutionTicks * m_eeFreqScaleNumerator / eeFreqScaleDenominator);
+		int executed = m_ee->ExecuteCpu(m_singleStepEe ? 1 : quota) * eeFreqScaleDenominator / m_eeFreqScaleNumerator;
 		if(m_ee->IsCpuIdle())
 		{
 			m_ee->WaitVu1UntilFrameEnd();
@@ -938,6 +944,7 @@ void CPS2VM::EmuThread()
 				if(m_hblankTicks <= 0)
 				{
 					m_hblankTicks += m_hblankTicksTotal;
+					m_eeIsLate = m_eeSlowdownWhenLate && m_frameLimiter.IsLate();
 					if(m_ee->m_gs)
 					{
 						m_ee->m_gs->SetHBlank();

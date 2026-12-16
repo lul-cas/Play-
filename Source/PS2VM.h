@@ -69,6 +69,7 @@ public:
 	void CDROM0_Reset();
 
 	void SetEeFrequencyScale(uint32, uint32);
+	void SetEeSlowdownWhenLate(bool);
 	void ReloadFrameRateLimit();
 
 	static fs::path GetStateDirectoryPath();
@@ -180,6 +181,14 @@ private:
 	bool m_singleStepVu1 = false;
 
 	//SPU update parameters
+	enum
+	{
+		EE_LATE_FREQ_DIVIDER = 16,
+	};
+
+	bool m_eeSlowdownWhenLate = false;
+	bool m_eeIsLate = false;
+
 	enum
 	{
 		DST_SAMPLE_RATE = 44100,

@@ -72,3 +72,9 @@ CFrameLimiter::TimePoint CFrameLimiter::GetFrameEndTime() const
 {
 	return m_targetTime + m_minFrameDuration;
 }
+
+bool CFrameLimiter::IsLate() const
+{
+	if(m_minFrameDuration == std::chrono::microseconds(0)) return false;
+	return std::chrono::high_resolution_clock::now() > GetFrameEndTime() + m_minFrameDuration * LATE_TOLERANCE_FRAMES;
+}

@@ -64,10 +64,12 @@ void initVideo()
 EM_JS(void, startPresentation, (), {
 	const maxQueuedFrames = 8;
 	const maxExtraDelay = 40;
+	const maxClockJump = 500;
 	const context = document.getElementById("outputCanvas").getContext("bitmaprenderer");
 	const queue = [];
-	let average;
-	let delay;
+	let average = Infinity;
+	let delay = 0;
+	let scheduled = false;
 	const show = (now) => {
 		let next;
 		while (queue.length && queue[0].time + delay <= now) {
@@ -75,17 +77,22 @@ EM_JS(void, startPresentation, (), {
 			next = queue.shift();
 		}
 		if (next) context.transferFromImageBitmap(next.bitmap);
-		if (queue.length) requestAnimationFrame(show);
+		scheduled = queue.length !== 0;
+		if (scheduled) requestAnimationFrame(show);
 	};
 	Module["presentFrame"] = (bitmap, time) => {
 		const lateness = performance.now() - time;
-		average = average ?? lateness;
-		delay = delay ?? lateness;
+		if (Math.abs(lateness - average) > maxClockJump) {
+			average = delay = lateness;
+			while (queue.length) queue.shift().bitmap.close();
+		}
 		average += (lateness - average) * 0.05;
 		delay = Math.min(average + maxExtraDelay, Math.max(lateness, delay - 0.05));
 		if (queue.length === maxQueuedFrames) queue.shift().bitmap.close();
 		queue.push({ bitmap, time });
-		if (queue.length === 1) requestAnimationFrame(show);
+		if (scheduled) return;
+		scheduled = true;
+		requestAnimationFrame(show);
 	};
 });
 
@@ -184,6 +191,11 @@ void setEeFrequencyScale(uint32 numerator, uint32 denominator)
 	g_virtualMachine->SelectEeFrequencyScale(numerator, denominator);
 }
 
+void setEeSlowdownWhenLate(bool eeSlowdownWhenLate)
+{
+	g_virtualMachine->SetEeSlowdownWhenLate(eeSlowdownWhenLate);
+}
+
 void setMinDrawInterval(uint32 vblankCount)
 {
 	g_virtualMachine->SelectMinDrawInterval(vblankCount);
@@ -250,6 +262,7 @@ EMSCRIPTEN_BINDINGS(Play)
 	function("saveState", &saveState);
 	function("loadState", &loadState);
 	function("setEeFrequencyScale", &setEeFrequencyScale);
+	function("setEeSlowdownWhenLate", &setEeSlowdownWhenLate);
 	function("setMinDrawInterval", &setMinDrawInterval);
 	function("setVu1Threaded", &setVu1Threaded);
 	function("loadBlocks", &loadBlocks);
