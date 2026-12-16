@@ -52,6 +52,7 @@ namespace Wasm
 		INST_IF = 0x04,
 		INST_ELSE = 0x05,
 		INST_END = 0x0B,
+		INST_RETURN = 0x0F,
 		INST_BR = 0x0C,
 		INST_BR_IF = 0x0D,
 		INST_BR_TABLE = 0x0E,

@@ -184,7 +184,10 @@ void CWasmFunctionRegistry::RegisterFunction(uintptr_t functionPtr, const char* 
 const CWasmFunctionRegistry::WASM_FUNCTION_INFO* CWasmFunctionRegistry::FindFunction(uintptr_t functionPtr)
 {
 	auto fctIterator = m_functions.find(functionPtr);
-	if(fctIterator == std::end(m_functions)) return nullptr;
+	if(fctIterator == std::end(m_functions))
+	{
+		throw std::runtime_error("External function is not registered.");
+	}
 	return &fctIterator->second;
 }
 
@@ -1113,11 +1116,6 @@ void CCodeGen_Wasm::Emit_RetVal_Tmp(const STATEMENT& statement)
 
 void CCodeGen_Wasm::Emit_ExternJmp(const STATEMENT& statement)
 {
-	//Not really supported, but can be used with some caveats
-	//Implemented as a simple indirect call for now (which works fine if the caller returns immediately).
-	//This could be implemented using tail calls which doesn't seem to be widely supported.
-	//Maybe we could emit a return after the call and be done with it? (stack overflow problems maybe)
-
 	auto src1 = statement.src1->GetSymbol().get();
 
 	assert(src1->m_type == SYM_CONSTANTPTR);
@@ -1135,6 +1133,7 @@ void CCodeGen_Wasm::Emit_ExternJmp(const STATEMENT& statement)
 	m_functionStream.Write8(Wasm::INST_CALL_INDIRECT);
 	m_functionStream.Write8(sigIdx); //Signature index
 	m_functionStream.Write8(0x00);   //Table index
+	m_functionStream.Write8(Wasm::INST_RETURN);
 }
 
 void CCodeGen_Wasm::Emit_Jmp(const STATEMENT& statement)
