@@ -67,6 +67,12 @@ add_executable(VuTest
 	VuAssembler.h
 )
 target_link_libraries(VuTest PlayCore)
+
+if(TARGET_PLATFORM_JS)
+	include(${CMAKE_CURRENT_SOURCE_DIR}/../../Source/ui_js/WasmTestTool.cmake)
+	configure_wasm_test_tool(VuTest)
+endif()
+
 add_test(NAME VuTest
 	COMMAND VuTest
 )

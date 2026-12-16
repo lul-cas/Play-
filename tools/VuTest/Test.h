@@ -1,12 +1,14 @@
 #pragma once
 
+#include <cstdio>
+#include <cstdlib>
 #include "TestVm.h"
 
-#define TEST_VERIFY(a) \
-	if(!(a))           \
-	{                  \
-		int* p = 0;    \
-		(*p) = 0;      \
+#define TEST_VERIFY(a)                                  \
+	if(!(a))                                            \
+	{                                                   \
+		printf("%s:%d: %s\n", __FILE__, __LINE__, #a); \
+		abort();                                        \
 	}
 
 class CTest

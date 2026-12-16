@@ -24,6 +24,9 @@
 #include "StallTest5.h"
 #include "StallTest6.h"
 #include "TriAceTest.h"
+#ifdef __EMSCRIPTEN__
+#include "ui_js/WasmFunctions.h"
+#endif
 
 typedef std::function<CTest*()> TestFactoryFunction;
 
@@ -58,6 +61,10 @@ int main(int argc, const char** argv)
 {
 	fesetround(FE_TOWARDZERO);
 	FpUtils::SetDenormalHandlingMode();
+
+#ifdef __EMSCRIPTEN__
+	RegisterWasmFunctions();
+#endif
 
 	auto virtualMachine = std::make_unique<CTestVm>();
 
