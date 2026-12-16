@@ -1154,7 +1154,6 @@ void CCodeGen_Wasm::Emit_ExternJmpDynamic(const STATEMENT& statement)
 
 	PushContext();
 
-	//Index is padded to leave enough room for the address when functions are merged
 	m_linkReferences.push_back(static_cast<uint32>(m_functionStream.GetSize()));
 	m_functionStream.Write8(Wasm::INST_GLOBAL_GET);
 	m_functionStream.Write32(0x80808080);

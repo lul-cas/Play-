@@ -100,8 +100,6 @@ struct CMemoryFunction::WASM_FUNCTION
 		}
 	}
 
-	//Engines give each module its own code pages and instance data. With thousands of
-	//single function modules, jumping between them keeps missing the CPU caches.
 	static void MergePendingFunctions()
 	{
 		std::vector<CWasmModuleBuilder::MERGED_FUNCTION> mergedFunctions;

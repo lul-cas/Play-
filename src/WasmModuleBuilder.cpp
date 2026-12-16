@@ -140,14 +140,13 @@ void CWasmModuleBuilder::WriteImports(Framework::CStream& stream, bool hasLinks)
 	section.Write8(0x00); //Flags
 	section.Write8(0x01); //Initial
 
-	//Import 2
 	if(hasLinks)
 	{
 		WriteName(section, "env");
 		WriteName(section, "links");
 		section.Write8(Wasm::IMPORT_EXPORT_TYPE_GLOBAL);
 		section.Write8(Wasm::TYPE_I32);
-		section.Write8(0x00); //Immutable
+		section.Write8(0x00);
 	}
 
 	WriteSection(stream, Wasm::SECTION_ID_IMPORT, section);
@@ -261,7 +260,6 @@ void CWasmModuleBuilder::WriteModule(Framework::CStream& stream)
 		stream.Write(linkTargets.data(), dataSize);
 	}
 
-	//Kept at the end of the module so that it can be found without parsing
 	{
 		Framework::CMemStream section;
 		WriteName(section, "merge");
