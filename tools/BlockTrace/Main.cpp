@@ -1,3 +1,4 @@
+#include <atomic>
 #include <cfenv>
 #include <cstdio>
 #include <cstdlib>
@@ -9,8 +10,10 @@
 #include "FpUtils.h"
 #include "PS2VM.h"
 #include "RandomBlocks.h"
+#include "StdStream.h"
 #include "TraceWriter.h"
 #include "gs/GSH_Null.h"
+#include "iop/IopBios.h"
 #ifdef __EMSCRIPTEN__
 #include "ui_js/WasmFunctions.h"
 #endif
@@ -41,7 +44,7 @@ static void SetFpMode(const std::string& mode)
 class CTraceVm : public CPS2VM
 {
 public:
-	void Start(const std::string& elfPath, const std::string& fpMode)
+	void Start(const std::string& elfPath, const std::string& fpMode, Framework::CStream* stdoutStream)
 	{
 		std::promise<void> started;
 		m_mailBox.SendCall([&]() {
@@ -50,6 +53,8 @@ public:
 				SetFpMode(fpMode);
 				Reset();
 				m_ee->m_os->BootFromFile(elfPath);
+				auto iopBios = dynamic_cast<CIopBios*>(m_iop->m_bios.get());
+				iopBios->GetIoman()->SetFileStream(Iop::CIoman::FID_STDOUT, stdoutStream);
 				ResumeImpl();
 				started.set_value();
 			}
@@ -76,7 +81,7 @@ static void InstallTraceHandlers(CTraceWriter& writer)
 	});
 }
 
-static void TraceElf(CTraceWriter& writer, const std::string& elfPath, const std::string& fpMode)
+static void TraceElf(CTraceWriter& writer, const std::string& elfPath, const std::string& fpMode, const std::string& stdoutPath)
 {
 	auto virtualMachine = std::make_unique<CTraceVm>();
 	virtualMachine->Initialize();
@@ -86,12 +91,18 @@ static void TraceElf(CTraceWriter& writer, const std::string& elfPath, const std
 	writer.NameCpu(virtualMachine->m_ee->m_VU1, "VU1");
 	writer.NameCpu(virtualMachine->m_iop->m_cpu, "IOP");
 	InstallTraceHandlers(writer);
-	virtualMachine->Start(elfPath, fpMode);
-	while(!writer.IsFull())
+
+	std::atomic<bool> hasExited = false;
+	auto exitConnection = virtualMachine->m_ee->m_os->OnRequestExit.Connect([&hasExited]() { hasExited = true; });
+
+	auto stdoutStream = new Framework::CStdStream(stdoutPath.c_str(), "wb");
+	virtualMachine->Start(elfPath, fpMode, stdoutStream);
+	while(!writer.IsFull() && !hasExited)
 	{
 		std::this_thread::sleep_for(std::chrono::milliseconds(20));
 	}
 	virtualMachine->Pause();
+	stdoutStream->Flush();
 	virtualMachine.release();
 }
 
@@ -118,7 +129,7 @@ static int Run(const std::vector<std::string>& args)
 	if((args.size() >= 5) && (args[0] == "elf"))
 	{
 		CTraceWriter writer(args[3], std::stoull(args[4]), ParseDumpIndices(args, 5));
-		TraceElf(writer, args[2], args[1]);
+		TraceElf(writer, args[2], args[1], args[3] + ".stdout");
 		return 0;
 	}
 	if((args.size() >= 7) && (args[0] == "random"))
