@@ -17,6 +17,7 @@
 #include "PS2OS.h"
 #include "../gs/GSHandler.h"
 
+#include "Vu1Thread.h"
 #include "signal/Signal.h"
 
 namespace Ee
@@ -40,6 +41,14 @@ namespace Ee
 
 		void SetVpu0(std::shared_ptr<CVpu>);
 		void SetVpu1(std::shared_ptr<CVpu>);
+
+		bool IsVu1Threaded() const;
+		void SetVu1Threaded(bool);
+		void CallVu1(const CVu1Thread::FunctionType&);
+
+		void SetFrameEndTime(const CVu1Thread::TimePoint&);
+		void WaitVu1UntilFrameEnd();
+		void PresentFrame();
 
 		uint8* m_ram = nullptr;
 		uint8* m_bios = nullptr;
@@ -97,6 +106,12 @@ namespace Ee
 		uint32 Vu1IoPortReadHandler(uint32);
 		uint32 Vu1IoPortWriteHandler(uint32, uint32);
 
+		void PostVu1(const CVu1Thread::FunctionType&);
+		void FlushVu1();
+		uint32 SendVu1Packet(CVu1Thread::CHANNEL, uint32, uint32, bool);
+		uint32 ReceiveVif1Dma(uint32, uint32, uint32, bool);
+		uint32 ReceiveGifDma(uint32, uint32, uint32, bool);
+
 		void CopyVuState(CMIPS&, const CMIPS&);
 		uint32 HandleVu1AreaRead(uint32);
 		void HandleVu1AreaWrite(uint32, uint32);
@@ -109,6 +124,18 @@ namespace Ee
 
 		void LoadBIOS();
 		void FillFakeIopRam();
+
+		enum
+		{
+			MAX_QUEUED_FRAMES = 3,
+			GS_CSR_POLLING_THRESHOLD = 4,
+		};
+
+		std::unique_ptr<CVu1Thread> m_vu1Thread;
+		uint64 m_queuedFrames[MAX_QUEUED_FRAMES] = {};
+		uint32 m_queuedFrameIndex = 0;
+		CVu1Thread::TimePoint m_frameEndTime;
+		uint32 m_gsCsrReadCount = 0;
 
 		StatusRegisterCheckerMap m_statusRegisterCheckers;
 		bool m_isIdle = false;

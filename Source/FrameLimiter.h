@@ -10,6 +10,8 @@
 class CFrameLimiter
 {
 public:
+	typedef std::chrono::high_resolution_clock::time_point TimePoint;
+
 	CFrameLimiter();
 	~CFrameLimiter();
 
@@ -18,9 +20,9 @@ public:
 
 	void SetFrameRate(uint32);
 
-private:
-	typedef std::chrono::high_resolution_clock::time_point TimePoint;
+	TimePoint GetFrameEndTime() const;
 
+private:
 	enum
 	{
 		MAX_LATE_FRAMES = 4,

@@ -67,3 +67,8 @@ void CFrameLimiter::SetFrameRate(uint32 fps)
 		m_minFrameDuration = std::chrono::microseconds(1000000 / fps);
 	}
 }
+
+CFrameLimiter::TimePoint CFrameLimiter::GetFrameEndTime() const
+{
+	return m_targetTime + m_minFrameDuration;
+}

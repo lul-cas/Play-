@@ -239,6 +239,8 @@ set(COMMON_SRC_FILES
 	ee/Vif1.h
 	ee/Vpu.cpp
 	ee/Vpu.h
+	ee/Vu1Thread.cpp
+	ee/Vu1Thread.h
 	ee/VuAnalysis.cpp
 	ee/VuAnalysis.h
 	ee/VuBasicBlock.cpp

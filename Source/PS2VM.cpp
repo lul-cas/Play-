@@ -654,6 +654,7 @@ void CPS2VM::DestroyImpl()
 
 void CPS2VM::CreateGsHandlerImpl(const CGSHandler::FactoryFunction& factoryFunction)
 {
+	m_ee->CallVu1([]() {});
 	auto gs = m_ee->m_gs;
 	m_ee->m_gs = factoryFunction();
 	m_ee->m_gs->SetIntc(&m_ee->m_intc);
@@ -672,6 +673,7 @@ void CPS2VM::CreateGsHandlerImpl(const CGSHandler::FactoryFunction& factoryFunct
 void CPS2VM::DestroyGsHandlerImpl()
 {
 	if(m_ee->m_gs == nullptr) return;
+	m_ee->CallVu1([]() {});
 	m_ee->m_gs->Release();
 	delete m_ee->m_gs;
 	m_ee->m_gs = nullptr;
@@ -724,13 +726,17 @@ void CPS2VM::UpdateEe()
 		int executed = m_ee->ExecuteCpu(m_singleStepEe ? 1 : quota) * m_eeFreqScaleDenominator / m_eeFreqScaleNumerator;
 		if(m_ee->IsCpuIdle())
 		{
+			m_ee->WaitVu1UntilFrameEnd();
 			m_cpuUtilisation.eeIdleTicks += (m_eeExecutionTicks - executed);
 			executed = m_eeExecutionTicks;
 		}
 		m_cpuUtilisation.eeTotalTicks += executed;
 
 		m_ee->m_vpu0->Execute(m_singleStepVu0 ? 1 : executed);
-		m_ee->m_vpu1->Execute(m_singleStepVu1 ? 1 : executed);
+		if(!m_ee->IsVu1Threaded())
+		{
+			m_ee->m_vpu1->Execute(m_singleStepVu1 ? 1 : executed);
+		}
 
 		m_eeExecutionTicks -= executed;
 		m_spuUpdateTicks -= (static_cast<int64>(executed) << SPU_UPDATE_TICKS_PRECISION);
@@ -953,6 +959,7 @@ void CPS2VM::EmuThread()
 #ifdef PROFILE
 							CProfilerZone profilerZone(m_gsSyncProfilerZone);
 #endif
+							m_ee->PresentFrame();
 							m_ee->m_gs->SetVBlank();
 						}
 
@@ -981,6 +988,7 @@ void CPS2VM::EmuThread()
 						}
 						m_frameLimiter.EndFrame();
 						m_frameLimiter.BeginFrame();
+						m_ee->SetFrameEndTime(m_frameLimiter.GetFrameEndTime());
 					}
 				}
 

@@ -872,6 +872,7 @@ public:
 	virtual void ProcessLocalToLocalTransfer() = 0;
 	virtual void ProcessClutTransfer(uint32, uint32) = 0;
 	void Flip(uint32 = 0);
+	void Flip(const DISPLAY_INFO&, uint32);
 	void Finish(bool = false);
 
 	void MakeLinearCLUT(const TEX0&, std::array<uint32, 256>&) const;

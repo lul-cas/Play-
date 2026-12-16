@@ -8,6 +8,7 @@
 #include "../states/MemoryStateFile.h"
 #include "../iop/IopBios.h"
 #include "Vif.h"
+#include "Dmac_Channel.h"
 #include "placeholder_def.h"
 
 using namespace Ee;
@@ -152,8 +153,8 @@ CSubSystem::CSubSystem(uint8* iopRam, CIopBios& iopBios)
 	m_VU1.m_vuMem = m_vuMem1;
 
 	m_dmac.SetChannelTransferFunction(CDMAC::CHANNEL_ID_VIF0, std::bind(&CVif::ReceiveDMA, &m_vpu0->GetVif(), PLACEHOLDER_1, PLACEHOLDER_2, PLACEHOLDER_3, PLACEHOLDER_4));
-	m_dmac.SetChannelTransferFunction(CDMAC::CHANNEL_ID_VIF1, std::bind(&CVif::ReceiveDMA, &m_vpu1->GetVif(), PLACEHOLDER_1, PLACEHOLDER_2, PLACEHOLDER_3, PLACEHOLDER_4));
-	m_dmac.SetChannelTransferFunction(CDMAC::CHANNEL_ID_GIF, std::bind(&CGIF::ReceiveDMA, &m_gif, PLACEHOLDER_1, PLACEHOLDER_2, PLACEHOLDER_3, PLACEHOLDER_4));
+	m_dmac.SetChannelTransferFunction(CDMAC::CHANNEL_ID_VIF1, std::bind(&CSubSystem::ReceiveVif1Dma, this, PLACEHOLDER_1, PLACEHOLDER_2, PLACEHOLDER_3, PLACEHOLDER_4));
+	m_dmac.SetChannelTransferFunction(CDMAC::CHANNEL_ID_GIF, std::bind(&CSubSystem::ReceiveGifDma, this, PLACEHOLDER_1, PLACEHOLDER_2, PLACEHOLDER_3, PLACEHOLDER_4));
 	m_dmac.SetChannelTransferFunction(CDMAC::CHANNEL_ID_TO_IPU, std::bind(&CIPU::ReceiveDMA4, &m_ipu, PLACEHOLDER_1, PLACEHOLDER_2, PLACEHOLDER_4, m_ram, m_spr));
 	m_dmac.SetChannelTransferFunction(CDMAC::CHANNEL_ID_SIF0, std::bind(&CSIF::ReceiveDMA5, &m_sif, PLACEHOLDER_1, PLACEHOLDER_2, PLACEHOLDER_3, PLACEHOLDER_4));
 	m_dmac.SetChannelTransferFunction(CDMAC::CHANNEL_ID_SIF1, std::bind(&CSIF::ReceiveDMA6, &m_sif, PLACEHOLDER_1, PLACEHOLDER_2, PLACEHOLDER_3, PLACEHOLDER_4));
@@ -168,6 +169,7 @@ CSubSystem::CSubSystem(uint8* iopRam, CIopBios& iopBios)
 
 CSubSystem::~CSubSystem()
 {
+	SetVu1Threaded(false);
 	m_EE.m_executor->Reset();
 	delete m_os;
 	framework_aligned_free(m_ram);
@@ -190,6 +192,115 @@ void CSubSystem::SetVpu1(std::shared_ptr<CVpu> newVpu1)
 	m_vpu1 = newVpu1;
 }
 
+bool CSubSystem::IsVu1Threaded() const
+{
+	return m_vu1Thread != nullptr;
+}
+
+void CSubSystem::SetVu1Threaded(bool threaded)
+{
+	if(threaded == IsVu1Threaded()) return;
+	CallVu1([this]() { m_VU1.m_executor.reset(); });
+	m_vu1Thread = threaded ? std::make_unique<CVu1Thread>(*m_vpu1, m_gif) : nullptr;
+	CallVu1([this]() { m_VU1.m_executor = std::make_unique<CVuExecutor>(m_VU1, PS2::MICROMEM1SIZE); });
+	memset(m_queuedFrames, 0, sizeof(m_queuedFrames));
+}
+
+void CSubSystem::CallVu1(const CVu1Thread::FunctionType& function)
+{
+	if(m_vu1Thread)
+	{
+		m_vu1Thread->Call(function);
+	}
+	else
+	{
+		function();
+	}
+}
+
+void CSubSystem::PostVu1(const CVu1Thread::FunctionType& function)
+{
+	if(m_vu1Thread)
+	{
+		m_vu1Thread->Post(function);
+	}
+	else
+	{
+		function();
+	}
+}
+
+void CSubSystem::FlushVu1()
+{
+	if(!m_vu1Thread) return;
+	m_vu1Thread->Flush();
+}
+
+void CSubSystem::SetFrameEndTime(const CVu1Thread::TimePoint& frameEndTime)
+{
+	m_frameEndTime = frameEndTime;
+}
+
+void CSubSystem::WaitVu1UntilFrameEnd()
+{
+	if(!m_vu1Thread) return;
+	m_vu1Thread->WaitUntil(m_frameEndTime);
+}
+
+void CSubSystem::PresentFrame()
+{
+	WaitVu1UntilFrameEnd();
+	auto present = [gs = m_gs, displayInfo = m_gs->GetCurrentDisplayInfo()]() {
+		gs->Finish();
+		gs->Flip(displayInfo, 0);
+	};
+	if(m_vu1Thread)
+	{
+		auto& queuedFrame = m_queuedFrames[m_queuedFrameIndex++ % MAX_QUEUED_FRAMES];
+		m_vu1Thread->Wait(queuedFrame);
+		queuedFrame = m_vu1Thread->Post(present);
+	}
+	else
+	{
+		present();
+	}
+}
+
+uint32 CSubSystem::SendVu1Packet(CVu1Thread::CHANNEL channel, uint32 address, uint32 qwc, bool tagIncluded)
+{
+	bool isSpr = (address & 0x80000000) != 0;
+	const uint8* memory = isSpr ? m_spr : m_ram;
+	uint32 memorySize = isSpr ? PS2::EE_SPR_SIZE : PS2::EE_RAM_SIZE;
+	address &= memorySize - 0x10;
+	uint32 firstQwc = std::min<uint32>(qwc, (memorySize - address) / 0x10);
+	m_vu1Thread->SendPacket(channel, memory + address, firstQwc, tagIncluded);
+	if(firstQwc != qwc)
+	{
+		m_vu1Thread->SendPacket(channel, memory, qwc - firstQwc, false);
+	}
+	return qwc;
+}
+
+uint32 CSubSystem::ReceiveVif1Dma(uint32 address, uint32 qwc, uint32 direction, bool tagIncluded)
+{
+	if(m_vu1Thread && (direction == Dmac::CChannel::CHCR_DIR_FROM))
+	{
+		return SendVu1Packet(CVu1Thread::CHANNEL_VIF1, address, qwc, tagIncluded);
+	}
+	uint32 received = 0;
+	CallVu1([&]() { received = m_vpu1->GetVif().ReceiveDMA(address, qwc, direction, tagIncluded); });
+	return received;
+}
+
+uint32 CSubSystem::ReceiveGifDma(uint32 address, uint32 qwc, uint32 direction, bool tagIncluded)
+{
+	if(m_vu1Thread)
+	{
+		return SendVu1Packet(CVu1Thread::CHANNEL_GIF, address, qwc, tagIncluded);
+	}
+	return m_gif.ReceiveDMA(address, qwc, direction, tagIncluded);
+}
+
 void CSubSystem::Reset(uint32 ramSize)
 {
 	m_os->Release();
@@ -201,13 +312,21 @@ void CSubSystem::Reset(uint32 ramSize)
 	memset(m_fakeIopRam, 0, FAKE_IOP_RAM_SIZE);
 	memset(m_vuMem0, 0, PS2::VUMEM0SIZE);
 	memset(m_microMem0, 0, PS2::MICROMEM0SIZE);
-	memset(m_vuMem1, 0, PS2::VUMEM1SIZE);
-	memset(m_microMem1, 0, PS2::MICROMEM1SIZE);
+	CallVu1([this]() {
+		memset(m_vuMem1, 0, PS2::VUMEM1SIZE);
+		memset(m_microMem1, 0, PS2::MICROMEM1SIZE);
+		m_VU1.Reset();
+		m_gif.Reset();
+		m_vpu1->Reset();
+		if(m_vu1Thread)
+		{
+			m_vu1Thread->DiscardPendingPackets();
+		}
+	});
 
 	//Reset Contexts
 	m_EE.Reset();
 	m_VU0.Reset();
-	m_VU1.Reset();
 
 	m_EE.m_Comments.RemoveTags();
 	m_EE.m_Functions.RemoveTags();
@@ -219,9 +338,7 @@ void CSubSystem::Reset(uint32 ramSize)
 	//Reset subunits
 	m_sif.Reset();
 	m_ipu.Reset();
-	m_gif.Reset();
 	m_vpu0->Reset();
-	m_vpu1->Reset();
 	m_dmac.Reset();
 	m_intc.Reset();
 	m_timer.Reset();
@@ -306,17 +423,19 @@ bool CSubSystem::IsCpuIdle() const
 
 void CSubSystem::CountTicks(int ticks)
 {
+	m_gsCsrReadCount = 0;
 	if(m_vpu0->IsVuReady() || (m_vpu0->IsVuRunning() && !m_vpu0->GetVif().IsWaitingForProgramEnd()))
 	{
 		m_dmac.ResumeDMA0();
 	}
-	if(m_vpu1->IsVuReady() || (m_vpu1->IsVuRunning() && !m_vpu1->GetVif().IsWaitingForProgramEnd()))
+	if(m_vu1Thread || m_vpu1->IsVuReady() || (m_vpu1->IsVuRunning() && !m_vpu1->GetVif().IsWaitingForProgramEnd()))
 	{
 		m_dmac.ResumeDMA1();
 	}
 	m_dmac.ResumeDMA2();
 	m_dmac.ResumeDMA8();
 	m_dmac.ResumeDMA9();
+	FlushVu1();
 	m_gif.CountTicks(ticks);
 	m_ipu.CountTicks(ticks);
 	m_vpu0->GetVif().CountTicks(ticks);
@@ -371,21 +490,28 @@ void CSubSystem::SaveState(Framework::CZipArchiveWriter& archive)
 {
 	archive.InsertFile(std::make_unique<CMemoryStateFile>(STATE_EE, &m_EE.m_State, sizeof(MIPSSTATE)));
 	archive.InsertFile(std::make_unique<CMemoryStateFile>(STATE_VU0, &m_VU0.m_State, sizeof(MIPSSTATE)));
-	archive.InsertFile(std::make_unique<CMemoryStateFile>(STATE_VU1, &m_VU1.m_State, sizeof(MIPSSTATE)));
 	archive.InsertFile(std::make_unique<CMemoryStateFile>(STATE_RAM, m_ram, PS2::EE_RAM_SIZE));
 	archive.InsertFile(std::make_unique<CMemoryStateFile>(STATE_SPR, m_spr, PS2::EE_SPR_SIZE));
 	archive.InsertFile(std::make_unique<CMemoryStateFile>(STATE_VUMEM0, m_vuMem0, PS2::VUMEM0SIZE));
 	archive.InsertFile(std::make_unique<CMemoryStateFile>(STATE_MICROMEM0, m_microMem0, PS2::MICROMEM0SIZE));
-	archive.InsertFile(std::make_unique<CMemoryStateFile>(STATE_VUMEM1, m_vuMem1, PS2::VUMEM1SIZE));
-	archive.InsertFile(std::make_unique<CMemoryStateFile>(STATE_MICROMEM1, m_microMem1, PS2::MICROMEM1SIZE));
+
+	CallVu1([&]() {
+		archive.InsertFile(std::make_unique<CMemoryStateFile>(STATE_VU1, &m_VU1.m_State, sizeof(MIPSSTATE)));
+		archive.InsertFile(std::make_unique<CMemoryStateFile>(STATE_VUMEM1, m_vuMem1, PS2::VUMEM1SIZE));
+		archive.InsertFile(std::make_unique<CMemoryStateFile>(STATE_MICROMEM1, m_microMem1, PS2::MICROMEM1SIZE));
+		m_vpu1->SaveState(archive);
+		m_gif.SaveState(archive);
+		if(m_vu1Thread)
+		{
+			m_vu1Thread->SaveState(archive);
+		}
+	});
 
 	m_dmac.SaveState(archive);
 	m_intc.SaveState(archive);
 	m_sif.SaveState(archive);
 	m_vpu0->SaveState(archive);
-	m_vpu1->SaveState(archive);
 	m_timer.SaveState(archive);
-	m_gif.SaveState(archive);
 	m_ipu.SaveState(archive);
 	m_os->GetLibMc2().SaveState(archive);
 }
@@ -394,25 +520,32 @@ void CSubSystem::LoadState(Framework::CZipArchiveReader& archive)
 {
 	m_EE.m_executor->ClearActiveBlocksInRange(0, PS2::EE_RAM_SIZE, false);
 	m_vpu0->GetContext().m_executor->ClearActiveBlocksInRange(0, PS2::MICROMEM0SIZE, false);
-	m_vpu1->GetContext().m_executor->ClearActiveBlocksInRange(0, PS2::MICROMEM1SIZE, false);
 
 	archive.BeginReadFile(STATE_EE)->Read(&m_EE.m_State, sizeof(MIPSSTATE));
 	archive.BeginReadFile(STATE_VU0)->Read(&m_VU0.m_State, sizeof(MIPSSTATE));
-	archive.BeginReadFile(STATE_VU1)->Read(&m_VU1.m_State, sizeof(MIPSSTATE));
 	archive.BeginReadFile(STATE_RAM)->Read(m_ram, PS2::EE_RAM_SIZE);
 	archive.BeginReadFile(STATE_SPR)->Read(m_spr, PS2::EE_SPR_SIZE);
 	archive.BeginReadFile(STATE_VUMEM0)->Read(m_vuMem0, PS2::VUMEM0SIZE);
 	archive.BeginReadFile(STATE_MICROMEM0)->Read(m_microMem0, PS2::MICROMEM0SIZE);
-	archive.BeginReadFile(STATE_VUMEM1)->Read(m_vuMem1, PS2::VUMEM1SIZE);
-	archive.BeginReadFile(STATE_MICROMEM1)->Read(m_microMem1, PS2::MICROMEM1SIZE);
+
+	CallVu1([&]() {
+		m_vpu1->GetContext().m_executor->ClearActiveBlocksInRange(0, PS2::MICROMEM1SIZE, false);
+		archive.BeginReadFile(STATE_VU1)->Read(&m_VU1.m_State, sizeof(MIPSSTATE));
+		archive.BeginReadFile(STATE_VUMEM1)->Read(m_vuMem1, PS2::VUMEM1SIZE);
+		archive.BeginReadFile(STATE_MICROMEM1)->Read(m_microMem1, PS2::MICROMEM1SIZE);
+		m_vpu1->LoadState(archive);
+		m_gif.LoadState(archive);
+		if(m_vu1Thread)
+		{
+			m_vu1Thread->LoadState(archive);
+		}
+	});
 
 	m_dmac.LoadState(archive);
 	m_intc.LoadState(archive);
 	m_sif.LoadState(archive);
 	m_vpu0->LoadState(archive);
-	m_vpu1->LoadState(archive);
 	m_timer.LoadState(archive);
-	m_gif.LoadState(archive);
 	m_ipu.LoadState(archive);
 	m_os->GetLibMc2().LoadState(archive);
 }
@@ -439,7 +572,7 @@ uint32 CSubSystem::IOPortReadHandler(uint32 nAddress)
 	}
 	else if(nAddress >= CGIF::REGS_START && nAddress < CGIF::REGS_END)
 	{
-		nReturn = m_gif.GetRegister(nAddress);
+		CallVu1([&]() { nReturn = m_gif.GetRegister(nAddress); });
 	}
 	else if(nAddress >= CVif::REGS0_START && nAddress < CVif::REGS0_END)
 	{
@@ -447,7 +580,14 @@ uint32 CSubSystem::IOPortReadHandler(uint32 nAddress)
 	}
 	else if(nAddress >= CVif::REGS1_START && nAddress < CVif::REGS1_END)
 	{
-		nReturn = m_vpu1->GetVif().GetRegister(nAddress);
+		if(nAddress == CVif::VIF1_MARK)
+		{
+			nReturn = m_vpu1->GetVif().GetRegister(nAddress);
+		}
+		else
+		{
+			CallVu1([&]() { nReturn = m_vpu1->GetVif().GetRegister(nAddress); });
+		}
 	}
 	else if(nAddress >= 0x10008000 && nAddress <= 0x1000EFFC)
 	{
@@ -470,6 +610,10 @@ uint32 CSubSystem::IOPortReadHandler(uint32 nAddress)
 	{
 		if(m_gs != NULL)
 		{
+			if((nAddress == CGSHandler::GS_CSR) && (++m_gsCsrReadCount >= GS_CSR_POLLING_THRESHOLD))
+			{
+				WaitVu1UntilFrameEnd();
+			}
 			nReturn = m_gs->ReadPrivRegister(nAddress);
 		}
 	}
@@ -520,7 +664,7 @@ uint32 CSubSystem::IOPortWriteHandler(uint32 nAddress, uint32 nData)
 	}
 	else if(nAddress >= CGIF::REGS_START && nAddress < CGIF::REGS_END)
 	{
-		m_gif.SetRegister(nAddress, nData);
+		PostVu1([this, nAddress, nData]() { m_gif.SetRegister(nAddress, nData); });
 	}
 	else if(nAddress >= CVif::REGS0_START && nAddress < CVif::REGS0_END)
 	{
@@ -528,7 +672,7 @@ uint32 CSubSystem::IOPortWriteHandler(uint32 nAddress, uint32 nData)
 	}
 	else if(nAddress >= CVif::REGS1_START && nAddress < CVif::REGS1_END)
 	{
-		m_vpu1->GetVif().SetRegister(nAddress, nData);
+		PostVu1([this, nAddress, nData]() { m_vpu1->GetVif().SetRegister(nAddress, nData); });
 	}
 	else if(nAddress >= CVif::VIF0_FIFO_START && nAddress < CVif::VIF0_FIFO_END)
 	{
@@ -536,11 +680,11 @@ uint32 CSubSystem::IOPortWriteHandler(uint32 nAddress, uint32 nData)
 	}
 	else if(nAddress >= CVif::VIF1_FIFO_START && nAddress < CVif::VIF1_FIFO_END)
 	{
-		m_vpu1->GetVif().SetRegister(nAddress, nData);
+		PostVu1([this, nAddress, nData]() { m_vpu1->GetVif().SetRegister(nAddress, nData); });
 	}
 	else if(nAddress >= CGIF::GIF_FIFO_START && nAddress < CGIF::GIF_FIFO_END)
 	{
-		m_gif.SetRegister(nAddress, nData);
+		PostVu1([this, nAddress, nData]() { m_gif.SetRegister(nAddress, nData); });
 	}
 	else if(nAddress >= 0x10007000 && nAddress <= 0x1000702F)
 	{
@@ -550,6 +694,7 @@ uint32 CSubSystem::IOPortWriteHandler(uint32 nAddress, uint32 nData)
 	else if(nAddress >= 0x10008000 && nAddress <= 0x1000EFFC)
 	{
 		m_dmac.SetRegister(nAddress, nData);
+		FlushVu1();
 		ExecuteIpu();
 	}
 	else if(nAddress >= 0x1000F000 && nAddress <= 0x1000F01C)
@@ -572,14 +717,14 @@ uint32 CSubSystem::IOPortWriteHandler(uint32 nAddress, uint32 nData)
 	}
 	else if(nAddress == CVpu::EE_ADDR_VU_FBRST)
 	{
-		m_vpu1->SetFbrst((nData >> 8) & 0xF);
+		PostVu1([this, nData]() { m_vpu1->SetFbrst((nData >> 8) & 0xF); });
 	}
 	else if(nAddress == CVpu::EE_ADDR_VU_CMSAR1)
 	{
 		bool validAddress = (nData & 0x7) == 0;
 		if(validAddress)
 		{
-			m_vpu1->ExecuteMicroProgram(nData);
+			PostVu1([this, nData]() { m_vpu1->ExecuteMicroProgram(nData); });
 		}
 	}
 	else if(nAddress >= 0x12000000 && nAddress <= 0x1200108C)
@@ -587,6 +732,10 @@ uint32 CSubSystem::IOPortWriteHandler(uint32 nAddress, uint32 nData)
 		if(m_gs != NULL)
 		{
 			m_gs->WritePrivRegister(nAddress, nData);
+			if(m_vu1Thread && (nAddress == CGSHandler::GS_CSR) && (nData & CGSHandler::CSR_SIGNAL_EVENT))
+			{
+				m_vu1Thread->Post({});
+			}
 		}
 	}
 	else
@@ -670,8 +819,10 @@ void CSubSystem::Vu0StateChanged(CVpu::VU_STATE newState)
 uint32 CSubSystem::Vu1MicroMemWriteHandler(uint32 address, uint32 value)
 {
 	uint32 baseAddress = (address - PS2::MICROMEM1ADDR) & ~0x03;
-	*reinterpret_cast<uint32*>(m_microMem1 + baseAddress) = value;
-	m_vpu1->InvalidateMicroProgram(baseAddress, baseAddress + 4);
+	PostVu1([this, baseAddress, value]() {
+		*reinterpret_cast<uint32*>(m_microMem1 + baseAddress) = value;
+		m_vpu1->InvalidateMicroProgram(baseAddress, baseAddress + 4);
+	});
 	return 0;
 }
 
@@ -731,13 +882,12 @@ void CSubSystem::CopyVuState(CMIPS& dst, const CMIPS& src)
 
 uint32 CSubSystem::HandleVu1AreaRead(uint32 offset)
 {
-	assert(!m_vpu1->IsVuRunning());
 	assert(offset < 0x400);
 	uint32 result = 0;
 	switch(offset)
 	{
 	case 0x3A0:
-		result = m_vpu1->GetContext().m_State.nPC;
+		CallVu1([&]() { result = m_vpu1->GetContext().m_State.nPC; });
 		break;
 	case 0x3A4:
 	case 0x3A8:
@@ -752,7 +902,6 @@ uint32 CSubSystem::HandleVu1AreaRead(uint32 offset)
 
 void CSubSystem::HandleVu1AreaWrite(uint32 offset, uint32 value)
 {
-	assert(!m_vpu1->IsVuRunning());
 	assert(offset < 0x400);
 	if(offset >= 0 && offset <= 0x1FF)
 	{
@@ -760,7 +909,7 @@ void CSubSystem::HandleVu1AreaWrite(uint32 offset, uint32 value)
 		uint32 elementIndex = (offset & 0x0F) / 4;
 		if(registerIndex != 0)
 		{
-			m_VU1.m_State.nCOP2[registerIndex].nV[elementIndex] = value;
+			PostVu1([this, registerIndex, elementIndex, value]() { m_VU1.m_State.nCOP2[registerIndex].nV[elementIndex] = value; });
 		}
 	}
 	else

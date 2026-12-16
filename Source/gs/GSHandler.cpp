@@ -420,11 +420,6 @@ void CGSHandler::SetHBlank()
 
 void CGSHandler::SetVBlank()
 {
-	{
-		Finish();
-		Flip();
-	}
-
 	std::lock_guard registerMutexLock(m_registerMutex);
 	m_nCSR |= CSR_VSYNC_INT;
 	NotifyEvent(CSR_VSYNC_INT);
@@ -529,6 +524,8 @@ void CGSHandler::WritePrivRegister(uint32 nAddress, uint32 nData)
 	}
 	break;
 	case GS_IMR:
+	{
+		std::lock_guard registerMutexLock(m_registerMutex);
 		W_REG(nAddress, nData, m_nIMR);
 		if(!(nAddress & 0x04))
 		{
@@ -537,13 +534,17 @@ void CGSHandler::WritePrivRegister(uint32 nAddress, uint32 nData)
 			//interrupt go through even though it's not supposed to work that way
 			NotifyEvent(m_nCSR & 0x1F);
 		}
-		break;
+	}
+	break;
 	case GS_BUSDIR:
 		W_REG(nAddress, nData, m_nBUSDIR);
 		break;
 	case GS_SIGLBLID:
+	{
+		std::lock_guard registerMutexLock(m_registerMutex);
 		W_REG(nAddress, nData, m_nSIGLBLID);
-		break;
+	}
+	break;
 	default:
 		CLog::GetInstance().Warn(LOG_NAME, "Wrote to an unhandled priviledged register (0x%08X, 0x%08X).\r\n", nAddress, nData);
 		break;
@@ -583,10 +584,15 @@ void CGSHandler::Finish(bool forceWait)
 
 void CGSHandler::Flip(uint32 flags)
 {
+	Flip(GetCurrentDisplayInfo(), flags);
+}
+
+void CGSHandler::Flip(const DISPLAY_INFO& displayInfo, uint32 flags)
+{
 	bool waitForCompletion = (flags & FLIP_FLAG_WAIT) != 0;
 	bool force = (flags & FLIP_FLAG_FORCE) != 0;
 	SendGSCall(
-	    [this, displayInfo = GetCurrentDisplayInfo(), force]() {
+	    [this, displayInfo, force]() {
 		    if(force || m_regsDirty)
 		    {
 			    FlipImpl(displayInfo);
@@ -699,6 +705,7 @@ void CGSHandler::ProcessWriteBuffer(const CGsPacketMetadata* metadata)
 		{
 		case GS_REG_SIGNAL:
 		{
+			std::lock_guard registerMutexLock(m_registerMutex);
 			auto signal = make_convertible<SIGNAL>(write.second);
 			auto siglblid = make_convertible<SIGLBLID>(m_nSIGLBLID);
 			siglblid.sigid &= ~signal.idmsk;
@@ -710,11 +717,15 @@ void CGSHandler::ProcessWriteBuffer(const CGsPacketMetadata* metadata)
 		}
 		break;
 		case GS_REG_FINISH:
+		{
+			std::lock_guard registerMutexLock(m_registerMutex);
 			m_nCSR |= CSR_FINISH_EVENT;
 			NotifyEvent(CSR_FINISH_EVENT);
-			break;
+		}
+		break;
 		case GS_REG_LABEL:
 		{
+			std::lock_guard registerMutexLock(m_registerMutex);
 			auto label = make_convertible<LABEL>(write.second);
 			auto siglblid = make_convertible<SIGLBLID>(m_nSIGLBLID);
 			siglblid.lblid &= ~label.idmsk;

@@ -488,8 +488,18 @@ uint32 CGIF::ReceiveDMA(uint32 address, uint32 qwc, uint32 unused, bool tagInclu
 	address &= (memorySize - 1);
 	assert((address + size) <= memorySize);
 
+	return ReceivePath3(memory, memorySize, address, qwc, tagIncluded);
+}
+
+uint32 CGIF::ReceivePacket(const uint8* packet, uint32 qwc, bool tagIncluded)
+{
+	return ReceivePath3(packet, qwc * 0x10, 0, qwc, tagIncluded);
+}
+
+uint32 CGIF::ReceivePath3(const uint8* memory, uint32 memorySize, uint32 address, uint32 qwc, bool tagIncluded)
+{
 	uint32 start = address;
-	uint32 end = address + size;
+	uint32 end = address + (qwc * 0x10);
 
 	if(tagIncluded)
 	{
@@ -536,7 +546,7 @@ uint32 CGIF::ReceiveDMA(uint32 address, uint32 qwc, uint32 unused, bool tagInclu
 
 void CGIF::CountTicks(uint32 cycles)
 {
-	m_path3XferActiveTicks = std::max<int32>(m_path3XferActiveTicks - cycles, 0);
+	m_path3XferActiveTicks = std::max<int32>(m_path3XferActiveTicks - static_cast<int32>(cycles), 0);
 }
 
 uint32 CGIF::GetRegister(uint32 address)
@@ -616,10 +626,22 @@ void CGIF::SetPath3Masked(bool masked)
 		assert(m_activePath == 0);
 		assert(m_maskedPath3XferState == MASKED_PATH3_XFER_NONE);
 		m_maskedPath3XferState = MASKED_PATH3_XFER_PROCESSING;
-		m_dmac.ResumeDMA2();
+		if(m_path3ResumeHandler)
+		{
+			m_path3ResumeHandler();
+		}
+		else
+		{
+			m_dmac.ResumeDMA2();
+		}
 		assert(m_activePath == 0);
 		m_maskedPath3XferState = MASKED_PATH3_XFER_NONE;
 	}
+}
+
+void CGIF::SetPath3ResumeHandler(const Path3ResumeHandler& path3ResumeHandler)
+{
+	m_path3ResumeHandler = path3ResumeHandler;
 }
 
 void CGIF::DisassembleGet(uint32 address)

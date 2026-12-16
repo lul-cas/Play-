@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include <stdexcept>
@@ -252,15 +253,16 @@ void CVif::SetRegister(uint32 address, uint32 value)
 
 void CVif::CountTicks(uint32 ticks)
 {
-	if(m_interruptDelayTicks != 0)
+	int32 currentTicks = m_interruptDelayTicks;
+	int32 remainingTicks = 0;
+	do
 	{
-		m_interruptDelayTicks -= ticks;
-		if(m_interruptDelayTicks <= 0)
-		{
-			assert(m_STAT.nINT);
-			m_intc.AssertLine(CINTC::INTC_LINE_VIF0 + m_number);
-			m_interruptDelayTicks = 0;
-		}
+		if(currentTicks == 0) return;
+		remainingTicks = std::max<int32>(currentTicks - static_cast<int32>(ticks), 0);
+	} while(!m_interruptDelayTicks.compare_exchange_weak(currentTicks, remainingTicks));
+	if(remainingTicks == 0)
+	{
+		m_intc.AssertLine(CINTC::INTC_LINE_VIF0 + m_number);
 	}
 }
 
@@ -369,7 +371,22 @@ uint32 CVif::ReceiveDMA(uint32 address, uint32 qwc, uint32 unused, bool tagInclu
 #endif
 
 	m_stream.SetDmaParams(address, qwc * 0x10, tagIncluded);
+	return ProcessDmaPacket(qwc);
+}
 
+uint32 CVif::ReceivePacket(const uint8* packet, uint32 qwc, bool tagIncluded)
+{
+	if(m_STAT.nVEW && !m_vpu.IsVuReady())
+	{
+		return 0;
+	}
+
+	m_stream.SetFifoParams(packet, qwc * 0x10, tagIncluded);
+	return ProcessDmaPacket(qwc);
+}
+
+uint32 CVif::ProcessDmaPacket(uint32 qwc)
+{
 	ProcessPacket(m_stream);
 
 	uint32 remainingSize = m_stream.GetRemainingDmaTransferSize();
@@ -997,13 +1014,13 @@ void CVif::CFifoStream::SetDmaParams(uint32 address, uint32 size, bool tagInclud
 	SyncBuffer();
 }
 
-void CVif::CFifoStream::SetFifoParams(uint8* source, uint32 size)
+void CVif::CFifoStream::SetFifoParams(const uint8* source, uint32 size, bool tagIncluded)
 {
 	m_source = source;
 	m_startAddress = 0;
 	m_nextAddress = 0;
 	m_endAddress = size;
-	m_tagIncluded = false;
+	m_tagIncluded = tagIncluded;
 	SyncBuffer();
 }
 
@@ -1016,7 +1033,7 @@ void CVif::CFifoStream::Align32()
 	assert((m_bufferPosition & 0x03) == 0);
 }
 
-uint8* CVif::CFifoStream::GetDirectPointer() const
+const uint8* CVif::CFifoStream::GetDirectPointer() const
 {
 	assert(!m_tagIncluded);
 	if(m_bufferPosition == BUFFERSIZE)
@@ -1047,7 +1064,7 @@ void CVif::CFifoStream::Advance(uint32 size)
 	{
 		//Update buffer
 		assert((m_nextAddress - m_startAddress) >= 0x10);
-		m_buffer = *reinterpret_cast<uint128*>(&m_source[m_nextAddress - 0x10]);
+		m_buffer = *reinterpret_cast<const uint128*>(&m_source[m_nextAddress - 0x10]);
 	}
 }
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <functional>
 #include "Types.h"
 #include "zip/ZipArchiveWriter.h"
 #include "zip/ZipArchiveReader.h"
@@ -47,11 +49,14 @@ public:
 	};
 	static_assert(sizeof(TAG) == 0x10, "Size of TAG must be 16 bytes.");
 
+	typedef std::function<void()> Path3ResumeHandler;
+
 	CGIF(CGSHandler*&, CDMAC&, uint8*, uint8*);
 	virtual ~CGIF() = default;
 
 	void Reset();
 	uint32 ReceiveDMA(uint32, uint32, uint32, bool);
+	uint32 ReceivePacket(const uint8*, uint32, bool);
 
 	uint32 ProcessSinglePacket(const uint8*, uint32, uint32, uint32, const CGsPacketMetadata&);
 	uint32 ProcessMultiplePackets(const uint8*, uint32, uint32, uint32, const CGsPacketMetadata&);
@@ -65,6 +70,7 @@ public:
 
 	uint32 GetActivePath() const;
 	void SetPath3Masked(bool);
+	void SetPath3ResumeHandler(const Path3ResumeHandler&);
 
 	void LoadState(Framework::CZipArchiveReader&);
 	void SaveState(Framework::CZipArchiveWriter&);
@@ -90,6 +96,7 @@ private:
 		MASKED_PATH3_XFER_DONE,
 	};
 
+	uint32 ReceivePath3(const uint8*, uint32, uint32, uint32, bool);
 	uint32 ProcessPacked(const uint8*, uint32, uint32);
 	uint32 ProcessRegList(const uint8*, uint32, uint32);
 	uint32 ProcessImage(const uint8*, uint32, uint32, uint32);
@@ -113,7 +120,8 @@ private:
 	uint32 m_qtemp;
 	SIGNAL_STATE m_signalState = SIGNAL_STATE_NONE;
 	MASKED_PATH3_XFER_STATE m_maskedPath3XferState = MASKED_PATH3_XFER_NONE;
-	int32 m_path3XferActiveTicks = 0;
+	std::atomic<int32> m_path3XferActiveTicks = 0;
+	Path3ResumeHandler m_path3ResumeHandler;
 	uint8 m_fifoBuffer[FIFO_SIZE];
 	uint32 m_fifoIndex = 0;
 	uint8* m_ram;

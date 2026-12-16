@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <climits>
 #include <cstring>
 #include "Types.h"
@@ -80,6 +81,7 @@ public:
 	virtual uint32 GetITOP() const;
 
 	virtual uint32 ReceiveDMA(uint32, uint32, uint32, bool);
+	uint32 ReceivePacket(const uint8*, uint32, bool);
 
 	bool IsWaitingForProgramEnd() const;
 
@@ -206,9 +208,9 @@ protected:
 		void Flush();
 		inline void Align32();
 		void SetDmaParams(uint32, uint32, bool);
-		void SetFifoParams(uint8*, uint32);
+		void SetFifoParams(const uint8*, uint32, bool = false);
 
-		uint8* GetDirectPointer() const;
+		const uint8* GetDirectPointer() const;
 		void Advance(uint32);
 
 		uint128 GetBuffer() const;
@@ -224,7 +226,7 @@ protected:
 			if(m_bufferPosition >= BUFFERSIZE)
 			{
 				assert(m_nextAddress < m_endAddress);
-				m_buffer = *reinterpret_cast<uint128*>(&m_source[m_nextAddress]);
+				m_buffer = *reinterpret_cast<const uint128*>(&m_source[m_nextAddress]);
 				m_nextAddress += 0x10;
 				m_bufferPosition = 0;
 				if(m_tagIncluded)
@@ -250,7 +252,7 @@ protected:
 		uint32 m_nextAddress = 0;
 		uint32 m_endAddress = 0;
 		bool m_tagIncluded = false;
-		uint8* m_source = nullptr;
+		const uint8* m_source = nullptr;
 	};
 
 	typedef CFifoStream StreamType;
@@ -319,6 +321,7 @@ protected:
 
 	void ProcessFifoWrite(uint32, uint32);
 
+	uint32 ProcessDmaPacket(uint32);
 	void ProcessPacket(StreamType&);
 	virtual void ExecuteCommand(StreamType&, CODE);
 	virtual void Cmd_UNPACK(StreamType&, CODE, uint32);
@@ -726,7 +729,7 @@ protected:
 	uint32 m_writeTick;
 	uint32 m_pendingMicroProgram;
 	uint32 m_incomingFifoDelay;
-	int32 m_interruptDelayTicks;
+	std::atomic<int32> m_interruptDelayTicks;
 
 	CProfiler::ZoneHandle m_vifProfilerZone = 0;
 };
