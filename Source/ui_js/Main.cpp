@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <future>
 #include <thread>
 #include <emscripten/bind.h>
 #include "Ps2VmJs.h"
@@ -132,6 +133,29 @@ void bootDiscImage(std::string path)
 	g_virtualMachine->BootDiscImage(path);
 }
 
+void notifyStateResult(std::future<bool> result)
+{
+	std::thread([result = std::move(result)]() mutable {
+		bool succeeded = result.get();
+		MAIN_THREAD_ASYNC_EM_ASM({ Module["onStateResult"]($0 !== 0); }, succeeded);
+	}).detach();
+}
+
+void saveState(std::string path)
+{
+	notifyStateResult(g_virtualMachine->SaveState(path));
+}
+
+void loadState(std::string path)
+{
+	notifyStateResult(g_virtualMachine->LoadState(path));
+}
+
+void setEeFrequencyScale(uint32 numerator, uint32 denominator)
+{
+	g_virtualMachine->SetEeFrequencyScale(numerator, denominator);
+}
+
 int getFrames()
 {
 	return CStatsManager::GetInstance().GetFrames();
@@ -160,6 +184,9 @@ EMSCRIPTEN_BINDINGS(Play)
 
 	function("bootElf", &bootElf);
 	function("bootDiscImage", &bootDiscImage);
+	function("saveState", &saveState);
+	function("loadState", &loadState);
+	function("setEeFrequencyScale", &setEeFrequencyScale);
 	function("getFrames", &getFrames);
 	function("clearStats", &clearStats);
 	function("requestCapture", &requestCapture);
