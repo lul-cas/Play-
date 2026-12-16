@@ -1012,21 +1012,24 @@ bool CGSHandler::TransferWriteHandlerGeneric(const void* pData, uint32 nLength)
 	CGsPixelFormats::CPixelIndexor<Storage> Indexor(m_pRAM, trxBuf.GetDstPtr(), trxBuf.nDstWidth);
 
 	auto pSrc = reinterpret_cast<const typename Storage::Unit*>(pData);
+	assert(m_trxCtx.nRRX < trxReg.nRRW);
 
-	for(unsigned int i = 0; i < nLength; i++)
+	while(nLength != 0)
 	{
 		uint32 nX = (m_trxCtx.nRRX + trxPos.nDSAX) % 2048;
 		uint32 nY = (m_trxCtx.nRRY + trxPos.nDSAY) % 2048;
+		uint32 runLength = std::min<uint32>({nLength, trxReg.nRRW - m_trxCtx.nRRX, 2048 - nX});
 
-		auto pPixel = Indexor.GetPixelAddress(nX, nY);
+		typename Storage::Unit difference = 0;
+		Indexor.ForEachPixelInRow(nX, nY, runLength, [&difference, pSrc](uint32 index, typename Storage::Unit& pixel) {
+			difference |= pixel ^ pSrc[index];
+			pixel = pSrc[index];
+		});
+		nDirty |= (difference != 0);
 
-		if((*pPixel) != pSrc[i])
-		{
-			(*pPixel) = pSrc[i];
-			nDirty = true;
-		}
-
-		m_trxCtx.nRRX++;
+		pSrc += runLength;
+		nLength -= runLength;
+		m_trxCtx.nRRX += runLength;
 		if(m_trxCtx.nRRX == trxReg.nRRW)
 		{
 			m_trxCtx.nRRX = 0;

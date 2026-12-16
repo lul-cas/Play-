@@ -33,7 +33,10 @@ extern "C"
 	void emscripten_glEnable(GLenum);
 	void emscripten_glFramebufferRenderbuffer(GLenum, GLenum, GLenum, GLuint);
 	void emscripten_glScissor(GLint, GLint, GLsizei, GLsizei);
+	void emscripten_glTexImage2D(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*);
 	void emscripten_glTexParameteri(GLenum, GLenum, GLint);
+	void emscripten_glTexStorage2D(GLenum, GLsizei, GLenum, GLsizei, GLsizei);
+	void emscripten_glTexSubImage2D(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*);
 	void emscripten_glUseProgram(GLuint);
 	void emscripten_glViewport(GLint, GLint, GLsizei, GLsizei);
 }
@@ -60,6 +63,7 @@ namespace
 
 	constexpr GLuint MAX_TEXTURE_UNITS = 2;
 	GLuint g_textureUnit = 0;
+	GLuint g_activeTextureUnit = 0;
 	GLuint g_textures[MAX_TEXTURE_UNITS] = {};
 	std::vector<std::map<GLenum, GLint>> g_textureParameters;
 
@@ -80,6 +84,13 @@ namespace
 		return true;
 	}
 
+	void ActivateTextureUnit()
+	{
+		if(g_activeTextureUnit == g_textureUnit) return;
+		g_activeTextureUnit = g_textureUnit;
+		emscripten_glActiveTexture(GL_TEXTURE0 + g_textureUnit);
+	}
+
 	void ForgetIfDeleted(State<GLuint>& state, GLuint name)
 	{
 		if(state == std::make_tuple(name)) state.reset();
@@ -92,9 +103,7 @@ extern "C"
 	{
 		GLuint unit = texture - GL_TEXTURE0;
 		assert(unit < MAX_TEXTURE_UNITS);
-		if(g_textureUnit == unit) return;
 		g_textureUnit = unit;
-		emscripten_glActiveTexture(texture);
 	}
 
 	void glBindTexture(GLenum target, GLuint texture)
@@ -102,7 +111,26 @@ extern "C"
 		assert(target == GL_TEXTURE_2D);
 		if(g_textures[g_textureUnit] == texture) return;
 		g_textures[g_textureUnit] = texture;
+		ActivateTextureUnit();
 		emscripten_glBindTexture(target, texture);
+	}
+
+	void glTexImage2D(GLenum target, GLint level, GLint internalFormat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void* pixels)
+	{
+		ActivateTextureUnit();
+		emscripten_glTexImage2D(target, level, internalFormat, width, height, border, format, type, pixels);
+	}
+
+	void glTexStorage2D(GLenum target, GLsizei levels, GLenum internalFormat, GLsizei width, GLsizei height)
+	{
+		ActivateTextureUnit();
+		emscripten_glTexStorage2D(target, levels, internalFormat, width, height);
+	}
+
+	void glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, const void* pixels)
+	{
+		ActivateTextureUnit();
+		emscripten_glTexSubImage2D(target, level, x, y, width, height, format, type, pixels);
 	}
 
 	void glTexParameteri(GLenum target, GLenum name, GLint value)
@@ -114,6 +142,7 @@ extern "C"
 		auto [parameter, inserted] = g_textureParameters[texture].try_emplace(name, value);
 		if(!inserted && (parameter->second == value)) return;
 		parameter->second = value;
+		ActivateTextureUnit();
 		emscripten_glTexParameteri(target, name, value);
 	}
 

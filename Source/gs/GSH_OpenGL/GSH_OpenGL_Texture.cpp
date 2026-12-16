@@ -217,8 +217,14 @@ CGSH_OpenGL::TEXTURE_INFO CGSH_OpenGL::PrepareTexture(const TEX0& tex0)
 
 	texInfo.textureHandle = texture->m_textureHandle;
 
-	glBindTexture(GL_TEXTURE_2D, texture->m_textureHandle);
 	auto& cachedArea = texture->m_cachedArea;
+	if(!cachedArea.HasDirtyPages())
+	{
+		return texInfo;
+	}
+
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, texture->m_textureHandle);
 	auto texturePageSize = CGsPixelFormats::GetPsmPageSize(tex0.nPsm);
 	auto areaRect = cachedArea.GetAreaPageRect();
 
@@ -311,11 +317,7 @@ void CGSH_OpenGL::TexUpdater_Psm32(uint32 bufPtr, uint32 bufWidth, unsigned int 
 	uint32* dst = reinterpret_cast<uint32*>(m_pCvtBuffer);
 	for(unsigned int y = 0; y < texHeight; y++)
 	{
-		for(unsigned int x = 0; x < texWidth; x++)
-		{
-			dst[x] = indexor.GetPixel(texX + x, texY + y);
-		}
-
+		indexor.ForEachPixelInRow(texX, texY + y, texWidth, [dst](uint32 x, const uint32& pixel) { dst[x] = pixel; });
 		dst += texWidth;
 	}
 
@@ -331,16 +333,13 @@ void CGSH_OpenGL::TexUpdater_Psm16(uint32 bufPtr, uint32 bufWidth, unsigned int 
 	auto dst = reinterpret_cast<uint16*>(m_pCvtBuffer);
 	for(unsigned int y = 0; y < texHeight; y++)
 	{
-		for(unsigned int x = 0; x < texWidth; x++)
-		{
-			auto pixel = indexor.GetPixel(texX + x, texY + y);
-			auto cvtPixel =
+		indexor.ForEachPixelInRow(texX, texY + y, texWidth, [dst](uint32 x, const uint16& pixel) {
+			dst[x] =
 			    (((pixel & 0x001F) >> 0) << 11) | //R
 			    (((pixel & 0x03E0) >> 5) << 6) |  //G
 			    (((pixel & 0x7C00) >> 10) << 1) | //B
 			    (pixel >> 15);                    //A
-			dst[x] = cvtPixel;
-		}
+		});
 
 		dst += texWidth;
 	}

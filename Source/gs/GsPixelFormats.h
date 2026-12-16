@@ -332,6 +332,26 @@ public:
 			return reinterpret_cast<typename Storage::Unit*>(pixelAddr);
 		}
 
+		template <typename Function>
+		void ForEachPixelInRow(uint32 x, uint32 y, uint32 count, const Function& function)
+		{
+			const uint32* rowOffsets = m_pageOffsets[y % Storage::PAGEHEIGHT];
+			uint32 index = 0;
+			while(index != count)
+			{
+				uint32 pageNum = ((x + index) / Storage::PAGEWIDTH) + (y / Storage::PAGEHEIGHT) * (m_nWidth * 64) / Storage::PAGEWIDTH;
+				uint32 pageAddress = m_nPointer + (pageNum * PAGESIZE);
+				uint32 pageX = (x + index) % Storage::PAGEWIDTH;
+				uint32 runLength = std::min<uint32>(count - index, Storage::PAGEWIDTH - pageX);
+				for(uint32 i = 0; i < runLength; i++)
+				{
+					uint32 address = (pageAddress + rowOffsets[pageX + i]) & (CGSHandler::RAMSIZE - 1);
+					function(index + i, *reinterpret_cast<typename Storage::Unit*>(m_pMemory + address));
+				}
+				index += runLength;
+			}
+		}
+
 		static uint32* GetPageOffsets()
 		{
 			BuildPageOffsetTable();
