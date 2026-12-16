@@ -237,6 +237,8 @@ set(COMMON_SRC_FILES
 	ee/Vif.h
 	ee/Vif1.cpp
 	ee/Vif1.h
+	ee/VifInterruptScanner.cpp
+	ee/VifInterruptScanner.h
 	ee/Vpu.cpp
 	ee/Vpu.h
 	ee/Vu1Thread.cpp

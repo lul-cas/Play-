@@ -200,6 +200,7 @@ bool CSubSystem::IsVu1Threaded() const
 void CSubSystem::SetVu1Threaded(bool threaded)
 {
 	if(threaded == IsVu1Threaded()) return;
+	StopVif1InterruptScan();
 	CallVu1([this]() { m_VU1.m_executor.reset(); });
 	m_vu1Thread = threaded ? std::make_unique<CVu1Thread>(*m_vpu1, m_gif) : nullptr;
 	CallVu1([this]() { m_VU1.m_executor = std::make_unique<CVuExecutor>(m_VU1, PS2::MICROMEM1SIZE); });
@@ -238,6 +239,7 @@ void CSubSystem::FlushVu1()
 
 void CSubSystem::SetMinDrawInterval(uint32 vblankCount)
 {
+	StopVif1InterruptScan();
 	m_minDrawInterval = vblankCount;
 }
 
@@ -280,12 +282,50 @@ uint32 CSubSystem::SendVu1Packet(CVu1Thread::CHANNEL channel, uint32 address, ui
 	uint32 memorySize = isSpr ? PS2::EE_SPR_SIZE : PS2::EE_RAM_SIZE;
 	address &= memorySize - 0x10;
 	uint32 firstQwc = std::min<uint32>(qwc, (memorySize - address) / 0x10);
+	bool isVif1 = (channel == CVu1Thread::CHANNEL_VIF1);
+	if(isVif1) ScanVif1Packet(memory + address, firstQwc, tagIncluded);
 	m_vu1Thread->SendPacket(channel, memory + address, firstQwc, tagIncluded);
 	if(firstQwc != qwc)
 	{
+		if(isVif1) ScanVif1Packet(memory, qwc - firstQwc, false);
 		m_vu1Thread->SendPacket(channel, memory, qwc - firstQwc, false);
 	}
 	return qwc;
+}
+
+void CSubSystem::ScanVif1Packet(const uint8* packet, uint32 qwc, bool tagIncluded)
+{
+	if(m_minDrawInterval == 0) return;
+	if(!m_vif1InterruptScanActive && !StartVif1InterruptScan()) return;
+	auto result = m_vif1InterruptScanner.Scan(packet, qwc, tagIncluded);
+	if(result.mark)
+	{
+		m_vif1Mark = *result.mark;
+	}
+	if(result.hasInterrupt)
+	{
+		m_vpu1->GetVif().ScheduleInterrupt();
+	}
+}
+
+bool CSubSystem::StartVif1InterruptScan()
+{
+	CallVu1([this]() {
+		auto& vif = m_vpu1->GetVif();
+		if(m_vu1Thread->HasPendingPackets(CVu1Thread::CHANNEL_VIF1) || !vif.IsBetweenCommands()) return;
+		vif.SetInterruptsEnabled(false);
+		m_vif1InterruptScanner.Reset(vif.GetRegister(CVif::VIF1_CYCLE));
+		m_vif1Mark = vif.GetRegister(CVif::VIF1_MARK);
+		m_vif1InterruptScanActive = true;
+	});
+	return m_vif1InterruptScanActive;
+}
+
+void CSubSystem::StopVif1InterruptScan()
+{
+	if(!m_vif1InterruptScanActive) return;
+	m_vif1InterruptScanActive = false;
+	CallVu1([this]() { m_vpu1->GetVif().SetInterruptsEnabled(true); });
 }
 
 uint32 CSubSystem::ReceiveVif1Dma(uint32 address, uint32 qwc, uint32 direction, bool tagIncluded)
@@ -310,6 +350,8 @@ uint32 CSubSystem::ReceiveGifDma(uint32 address, uint32 qwc, uint32 direction, b
 
 void CSubSystem::Reset(uint32 ramSize)
 {
+	StopVif1InterruptScan();
+
 	m_os->Release();
 	m_EE.m_executor->Reset();
 
@@ -529,6 +571,8 @@ void CSubSystem::SaveState(Framework::CZipArchiveWriter& archive)
 
 void CSubSystem::LoadState(Framework::CZipArchiveReader& archive)
 {
+	StopVif1InterruptScan();
+
 	m_EE.m_executor->ClearActiveBlocksInRange(0, PS2::EE_RAM_SIZE, false);
 	m_vpu0->GetContext().m_executor->ClearActiveBlocksInRange(0, PS2::MICROMEM0SIZE, false);
 
@@ -593,7 +637,7 @@ uint32 CSubSystem::IOPortReadHandler(uint32 nAddress)
 	{
 		if(nAddress == CVif::VIF1_MARK)
 		{
-			nReturn = m_vpu1->GetVif().GetRegister(nAddress);
+			nReturn = m_vif1InterruptScanActive ? m_vif1Mark : m_vpu1->GetVif().GetRegister(nAddress);
 		}
 		else
 		{
@@ -683,6 +727,14 @@ uint32 CSubSystem::IOPortWriteHandler(uint32 nAddress, uint32 nData)
 	}
 	else if(nAddress >= CVif::REGS1_START && nAddress < CVif::REGS1_END)
 	{
+		if(nAddress == CVif::VIF1_MARK)
+		{
+			m_vif1Mark = nData;
+		}
+		else if((nAddress == CVif::VIF1_FBRST) && (nData & CVif::FBRST_RST))
+		{
+			StopVif1InterruptScan();
+		}
 		PostVu1([this, nAddress, nData]() { m_vpu1->GetVif().SetRegister(nAddress, nData); });
 	}
 	else if(nAddress >= CVif::VIF0_FIFO_START && nAddress < CVif::VIF0_FIFO_END)
@@ -691,6 +743,7 @@ uint32 CSubSystem::IOPortWriteHandler(uint32 nAddress, uint32 nData)
 	}
 	else if(nAddress >= CVif::VIF1_FIFO_START && nAddress < CVif::VIF1_FIFO_END)
 	{
+		StopVif1InterruptScan();
 		PostVu1([this, nAddress, nData]() { m_vpu1->GetVif().SetRegister(nAddress, nData); });
 	}
 	else if(nAddress >= CGIF::GIF_FIFO_START && nAddress < CGIF::GIF_FIFO_END)

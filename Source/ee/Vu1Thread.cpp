@@ -210,6 +210,11 @@ void CVu1Thread::ResumePendingPackets()
 	} while(progressed);
 }
 
+bool CVu1Thread::HasPendingPackets(CHANNEL channel) const
+{
+	return !m_pending[channel].empty();
+}
+
 void CVu1Thread::DiscardPendingPackets()
 {
 	for(auto& pending : m_pending)

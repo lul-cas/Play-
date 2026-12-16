@@ -40,6 +40,7 @@ public:
 	void Wait(uint64);
 	void WaitUntil(const TimePoint&);
 
+	bool HasPendingPackets(CHANNEL) const;
 	void DiscardPendingPackets();
 	void SaveState(Framework::CZipArchiveWriter&);
 	void LoadState(Framework::CZipArchiveReader&);

@@ -67,6 +67,16 @@ public:
 		VIF1_FIFO_END = 0x10005FFF,
 	};
 
+	enum
+	{
+		FBRST_RST = 0x01,
+		FBRST_FBK = 0x02,
+		FBRST_STP = 0x04,
+		FBRST_STC = 0x08
+	};
+
+	class CInterruptScanner;
+
 	CVif(unsigned int, CVpu&, CINTC&, uint8*, uint8*);
 	virtual ~CVif() = default;
 
@@ -84,6 +94,10 @@ public:
 	uint32 ReceivePacket(const uint8*, uint32, bool);
 
 	bool IsWaitingForProgramEnd() const;
+	bool IsBetweenCommands() const;
+
+	void SetInterruptsEnabled(bool);
+	void ScheduleInterrupt();
 
 protected:
 	enum
@@ -112,14 +126,6 @@ protected:
 
 	enum
 	{
-		FBRST_RST = 0x01,
-		FBRST_FBK = 0x02,
-		FBRST_STP = 0x04,
-		FBRST_STC = 0x08
-	};
-
-	enum
-	{
 		STAT_VPS_IDLE = 0x00,
 		STAT_VPS_WAITING = 0x01,
 		STAT_VPS_DECODING = 0x02,
@@ -131,7 +137,8 @@ protected:
 
 	enum
 	{
-		FIFO_SIZE = 0x100
+		FIFO_SIZE = 0x100,
+		INTERRUPT_DELAY_TICKS = 0x1000,
 	};
 
 	class CFifoStream
@@ -730,6 +737,7 @@ protected:
 	uint32 m_pendingMicroProgram;
 	uint32 m_incomingFifoDelay;
 	std::atomic<int32> m_interruptDelayTicks;
+	bool m_interruptsEnabled = true;
 
 	CProfiler::ZoneHandle m_vifProfilerZone = 0;
 };

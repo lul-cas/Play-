@@ -400,6 +400,21 @@ bool CVif::IsWaitingForProgramEnd() const
 	return (m_STAT.nVEW != 0);
 }
 
+bool CVif::IsBetweenCommands() const
+{
+	return (m_STAT.nVPS == STAT_VPS_IDLE) && !m_STAT.nVEW && !m_STAT.nVIS && (m_fifoIndex == 0) && (m_stream.GetAvailableReadBytes() == 0);
+}
+
+void CVif::SetInterruptsEnabled(bool enabled)
+{
+	m_interruptsEnabled = enabled;
+}
+
+void CVif::ScheduleInterrupt()
+{
+	m_interruptDelayTicks = INTERRUPT_DELAY_TICKS;
+}
+
 void CVif::ProcessFifoWrite(uint32 address, uint32 value)
 {
 	assert(m_fifoIndex != FIFO_SIZE);
@@ -456,7 +471,7 @@ void CVif::ProcessPacket(StreamType& stream)
 
 		stream.ReadValue<4>(&m_CODE);
 
-		if(m_CODE.nI != 0)
+		if((m_CODE.nI != 0) && m_interruptsEnabled)
 		{
 			//Next command will be stalled (if not MARK)
 			if(m_CODE.nCMD != CODE_CMD_MARK)
@@ -464,7 +479,7 @@ void CVif::ProcessPacket(StreamType& stream)
 				m_STAT.nVIS = 1;
 			}
 			m_STAT.nINT = 1;
-			m_interruptDelayTicks = 0x1000;
+			ScheduleInterrupt();
 		}
 
 		switch(m_CODE.nCMD)

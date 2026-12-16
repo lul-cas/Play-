@@ -17,6 +17,7 @@
 #include "PS2OS.h"
 #include "../gs/GSHandler.h"
 
+#include "VifInterruptScanner.h"
 #include "Vu1Thread.h"
 #include "signal/Signal.h"
 
@@ -111,6 +112,9 @@ namespace Ee
 		void FlushVu1();
 		uint32 SendVu1Packet(CVu1Thread::CHANNEL, uint32, uint32, bool);
 		uint32 ReceiveVif1Dma(uint32, uint32, uint32, bool);
+		void ScanVif1Packet(const uint8*, uint32, bool);
+		bool StartVif1InterruptScan();
+		void StopVif1InterruptScan();
 		uint32 ReceiveGifDma(uint32, uint32, uint32, bool);
 
 		void CopyVuState(CMIPS&, const CMIPS&);
@@ -139,6 +143,9 @@ namespace Ee
 		uint32 m_gsCsrReadCount = 0;
 		uint32 m_minDrawInterval = 0;
 		uint32 m_vblanksSinceDraw = 0;
+		bool m_vif1InterruptScanActive = false;
+		CVif::CInterruptScanner m_vif1InterruptScanner;
+		uint32 m_vif1Mark = 0;
 
 		StatusRegisterCheckerMap m_statusRegisterCheckers;
 		bool m_isIdle = false;

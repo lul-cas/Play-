@@ -26,7 +26,7 @@ void CPs2VmJs::SelectVu1Threaded(bool threaded)
 
 void CPs2VmJs::SelectMinDrawInterval(uint32 vblankCount)
 {
-	m_ee->SetMinDrawInterval(vblankCount);
+	m_mailBox.SendCall([this, vblankCount]() { m_ee->SetMinDrawInterval(vblankCount); });
 }
 
 void CPs2VmJs::ResetForBoot()
