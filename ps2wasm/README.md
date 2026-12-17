@@ -33,7 +33,7 @@ There are no games, no BIOS and no files derived from them here. You don't need 
 | `nativo/` | CMake project for the native build used in tests |
 | `fases/`, `PROGRESSO.md`, `relatorio_ps2_wasm.md` | plans, results and project status, in Portuguese |
 | `../Source/`, `../tools/` | the emulator, with the changes of this fork |
-| `../deps/CodeGen`, `../deps/Dependencies` | submodules that point to the forks of [CodeGen](https://github.com/lul-cas/Play--CodeGen) and [Dependencies](https://github.com/lul-cas/Play-Dependencies) |
+| `../deps/CodeGen`, `../deps/Dependencies` | submodules that point to the `codegen` and `dependencies` branches of this repository |
 
 ## Building
 

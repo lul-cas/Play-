@@ -8,8 +8,8 @@
 - **Meta em andamento desde 16/12/2026:** deixar o jogo fluido, com quadros e som estáveis. Build na página: `builds/p6` (a `p5` mais o controle). A anterior está em `mvp-anterior/`.
 - **Próximo passo:** testar com uma pessoa jogando em pistas novas. Depois, se ainda faltar, baratear mais o código do EE (a pista C ainda cai a 22 quadros/s no pior segundo) e escrever os relatórios que faltam (B4, B5 e fluidez).
 
-## Repositórios no GitHub, 17/12/2026
-- Três forks públicos, com o trabalho na branch `ps2wasm` de cada um: https://github.com/lul-cas/Play-, https://github.com/lul-cas/Play--CodeGen e https://github.com/lul-cas/Play-Dependencies. O `master` deles é igual ao do projeto original.
+## Repositório no GitHub, 17/12/2026
+- Um fork público, https://github.com/lul-cas/Play-. O trabalho fica na branch `ps2wasm`; `codegen` e `dependencies` guardam as versões alteradas dos dois submódulos. O `master` é igual ao do projeto original.
 - A `ps2wasm` do Play! tem os commits da `wasm-controle`, a troca dos endereços dos submódulos e a pasta `ps2wasm/`. As branches `wasm-*` citadas abaixo são locais e anteriores aos forks.
 - Não sobem: o jogo e o que deriva dele (`jogo/`, `blocos.bin`, estados, capturas, `rastros/`), as builds antigas, as ferramentas, os projetos de terceiros e os ELFs. O `bench.elf` vem do código do TabStationToo (GPL).
 - O `.gitignore` de `ps2wasm/` ignora tudo e libera só o que pode subir.
@@ -96,7 +96,7 @@ Trava de 30 fps ligada, EE inteiro, cache de blocos cheio, Ryzen 5 5600, RTX 306
 
 | `wasm-ee` | sobre `wasm-otimizar` | sobre `wasm-otimizar` | código do EE mais barato, texturas por conteúdo, blocos gerados antes (`builds/p5`) |
 | `wasm-controle` | sobre `wasm-ee` | sem mudança (`wasm-ee`) | controle pela Gamepad API. **É a build da página** (`builds/p6`) |
-| `ps2wasm` | sobre `wasm-controle` | `ps2wasm`, igual a `wasm-ee` | o que está no GitHub |
+| `ps2wasm` | sobre `wasm-controle` | `codegen`, igual a `wasm-ee` | o que está no GitHub |
 
 ## Decisões
 - **16/12/2026, blocos gerados antes:** cada bloco depende só do endereço em que começa, então varrer o executável dá as mesmas chaves do cache. Feito por ferramenta, com a faixa de código deste jogo (`0x100000` a `0x4BE880` e `0x5A6B68` a `0x5A8520`). O arquivo deriva do jogo e não sai da máquina.

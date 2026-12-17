@@ -33,7 +33,7 @@ Este repositório não tem jogos, BIOS nem arquivos derivados deles. A BIOS não
 | `nativo/` | projeto CMake da build nativa usada nos testes |
 | `fases/`, `PROGRESSO.md`, `relatorio_ps2_wasm.md` | planos, resultados e estado do projeto |
 | `../Source/`, `../tools/` | o emulador, com as mudanças deste fork |
-| `../deps/CodeGen`, `../deps/Dependencies` | submódulos que apontam para os forks do [CodeGen](https://github.com/lul-cas/Play--CodeGen) e do [Dependencies](https://github.com/lul-cas/Play-Dependencies) |
+| `../deps/CodeGen`, `../deps/Dependencies` | submódulos que apontam para as branches `codegen` e `dependencies` deste repositório |
 
 ## Compilar
 

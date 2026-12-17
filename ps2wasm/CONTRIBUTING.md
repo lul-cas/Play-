@@ -4,13 +4,13 @@ Issues and pull requests are welcome in English or Portuguese.
 
 ## Where to send changes
 
-| Change | Repository | Branch |
-|---|---|---|
-| Emulator, page, tools, docs | [Play-](https://github.com/lul-cas/Play-) | `ps2wasm` |
-| Code generator | [Play--CodeGen](https://github.com/lul-cas/Play--CodeGen) | `ps2wasm` |
-| Build options of the bundled libraries | [Play-Dependencies](https://github.com/lul-cas/Play-Dependencies) | `ps2wasm` |
+| Change | Branch |
+|---|---|
+| Emulator, page, tools, docs | `ps2wasm` |
+| Code generator | `codegen` |
+| Build options of the bundled libraries | `dependencies` |
 
-`master` mirrors the original project. A change in CodeGen or Dependencies only reaches the build after the submodule pointer in this repository is updated.
+`master` mirrors the original project. A change in `codegen` or `dependencies` only reaches the build after the submodule pointer in `ps2wasm` is updated.
 
 Bugs that also happen in the original Play! are better reported [there](https://github.com/jpd002/Play-).
 
