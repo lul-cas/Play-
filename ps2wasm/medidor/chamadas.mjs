@@ -1,0 +1,16 @@
+import { openPlay, sleep } from "./chrome.mjs";
+const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith("--")).map((a) => a.slice(2).split("=")));
+const build = process.argv.slice(2).find((a) => !a.startsWith("--"));
+const p = await openPlay({ build, disc: "nfsmw.iso", unlimited: "1" });
+await sleep(4000);
+await p.ev(`window.loadState("${args.estado ?? "corrida.zip"}")`);
+await p.ev("M.setEeFrequencyScale(1, 4)");
+await sleep(8000);
+await p.ev("window.counts.length = 0");
+await sleep(6000);
+const counts = JSON.parse(await p.ev("JSON.stringify(window.counts)"));
+const total = {};
+for (const c of counts) for (const k in c) total[k] = (total[k] ?? 0) + c[k];
+console.log(`${counts.length} quadros enviados`);
+for (const [k, v] of Object.entries(total).sort((a, b) => b[1] - a[1]).slice(0, 34)) console.log(String(Math.round(v / counts.length)).padStart(9), k);
+await p.close();

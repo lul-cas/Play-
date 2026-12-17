@@ -1,3 +1,5 @@
+> **This is a fork of [Play!](https://github.com/jpd002/Play-)** that makes the browser version faster and fixes bugs found along the way. The page, tools and reports of the fork are in [`ps2wasm/`](ps2wasm/README.md). Everything below is the original README.
+
 # Play! #
 Play! is a PlayStation2 emulator for Windows, macOS, UNIX, Android, iOS & web browser platforms.
 

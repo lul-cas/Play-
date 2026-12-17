@@ -1,0 +1,98 @@
+diff --git a/Source/ee/EeExecutor.cpp b/Source/ee/EeExecutor.cpp
+index 57005ff1..f790b809 100644
+--- a/Source/ee/EeExecutor.cpp
++++ b/Source/ee/EeExecutor.cpp
+@@ -4,6 +4,9 @@
+ #include "EeBasicBlock.h"
+ #include "MA_EE.h"
+ #include "xxhash.h"
++#include <algorithm>
++#include <string>
++#include <vector>
+ 
+ #if defined(__unix__) || defined(__ANDROID__) || defined(__APPLE__)
+ #include <sys/mman.h>
+@@ -38,6 +41,32 @@
+ 
+ static CEeExecutor* g_eeExecutor = nullptr;
+ 
++#include <map>
++#include <chrono>
++static uint32 g_diagNew = 0, g_diagCopy = 0, g_diagHit = 0, g_diagClear = 0, g_diagFlush = 0;
++static std::map<uint32, uint32> g_diagNewPages, g_diagClearPages;
++static void DiagTick()
++{
++	static auto last = std::chrono::steady_clock::now();
++	auto now = std::chrono::steady_clock::now();
++	if(now - last < std::chrono::seconds(1)) return;
++	last = now;
++	auto top = [](std::map<uint32, uint32>& pages) {
++		std::vector<std::pair<uint32, uint32>> v;
++		for(auto& p : pages) v.emplace_back(p.second, p.first);
++		std::sort(v.rbegin(), v.rend());
++		std::string r;
++		char t[64];
++		for(size_t i = 0; i < std::min<size_t>(4, v.size()); i++) { snprintf(t, 64, " %08X:%u", v[i].second, v[i].first); r += t; }
++		pages.clear();
++		return r;
++	};
++	auto a = top(g_diagNewPages);
++	auto b = top(g_diagClearPages);
++	printf("DIAG novos=%u copias=%u reusos=%u limpezas=%u flush=%u | novos em%s | limpas%s\n", g_diagNew, g_diagCopy, g_diagHit, g_diagClear, g_diagFlush, a.c_str(), b.c_str());
++	g_diagNew = g_diagCopy = g_diagHit = g_diagClear = g_diagFlush = 0;
++}
++
+ CEeExecutor::CEeExecutor(CMIPS& context, uint8* ram)
+     : CGenericMipsExecutor(context, 0x20000000, BLOCK_CATEGORY_PS2_EE)
+     , m_ram(ram)
+@@ -142,6 +171,9 @@ void CEeExecutor::Reset()
+ void CEeExecutor::ClearActiveBlocksInRange(uint32 start, uint32 end, bool executing)
+ {
+ 	uint32 rangeSize = end - start;
++	g_diagClear++;
++	g_diagClearPages[start & ~0xFFF]++;
++	DiagTick();
+ 	SetMemoryProtected(m_ram + start, rangeSize, false);
+ 	CGenericMipsExecutor::ClearActiveBlocksInRange(start, end, executing);
+ }
+@@ -150,6 +182,7 @@ void CEeExecutor::FlushInstructionCache()
+ {
+ #ifdef __EMSCRIPTEN__
+ 	std::vector<uint32> modifiedPages;
++	g_diagFlush++;
+ 	for(const auto& [address, hash] : m_protectedPages)
+ 	{
+ 		if(XXH3_64bits(m_ram + address, MIPS_PAGE_SIZE) != hash)
+@@ -167,6 +200,7 @@ void CEeExecutor::FlushInstructionCache()
+ BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end)
+ {
+ 	uint32 blockSize = (end - start) + 4;
++	DiagTick();
+ 
+ 	//Kernel area is below 0x100000 and isn't protected. Some games will write code in there
+ 	//but it is safe to assume that it won't change (code writes some data just besides itself
+@@ -223,12 +257,15 @@ BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end
+ 			{
+ 				uint32 recycleCount = basicBlock->GetRecycleCount();
+ 				basicBlock->SetRecycleCount(std::min<uint32>(RECYCLE_NOLINK_THRESHOLD, recycleCount + 1));
++				g_diagHit++;
+ 				return basicBlock;
+ 			}
+ 			else
+ 			{
+ 				auto result = std::make_shared<CEeBasicBlock>(context, start, end, m_blockCategory);
+ 				result->CopyFunctionFrom(basicBlock);
++				g_diagCopy++;
++				g_diagNewPages[start & ~0xFFF]++;
+ 				return result;
+ 			}
+ 		}
+@@ -249,6 +286,8 @@ BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end
+ 	}
+ 
+ 	result->Compile();
++	g_diagNew++;
++	g_diagNewPages[start & ~0xFFF]++;
+ 	if(isCacheableBlock)
+ 	{
+ 		m_cachedBlocks.insert(std::make_pair(blockKey, result));

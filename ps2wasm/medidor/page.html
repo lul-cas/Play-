@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html><body style="margin:0;background:#222">
+<canvas id="outputCanvas" width="640" height="480" tabindex="-1"></canvas>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const build = q.get("build") ?? "release";
+const elf = q.get("elf") ?? "cube";
+const unlimited = q.get("unlimited") === "1";
+window.logs = [];
+window.samples = [];
+window.state = "loading";
+window.counts = [];
+new BroadcastChannel("contagem").onmessage = (e) => window.counts.push(e.data);
+const NativeModule = WebAssembly.Module;
+const connect = AudioNode.prototype.connect;
+AudioNode.prototype.connect = function (target, ...rest) {
+  if (target instanceof AudioDestinationNode) window.soundOutput = this;
+  return connect.call(this, target, ...rest);
+};
+try {
+  const Play = (await import(`/${build}/Play.js`)).default;
+  const M = await Play({
+    locateFile: (p) => `${location.origin}/${build}/${p}`,
+    mainScriptUrlOrBlob: `${location.origin}/${build}/Play.js`,
+    print: (t) => window.logs.push(t),
+    printErr: (t) => window.logs.push("ERR " + t),
+  });
+  window.M = M;
+  window.presented = 0;
+  const base = "/home/web_user/.local/share/Play Data Files";
+  {
+    M.FS.mkdirTree(base);
+    M.FS.writeFile(`${base}/config.xml`, `<Config><Preference Name="ps2.limitframerate" Type="boolean" Value="${!unlimited}"/><Preference Name="iop.fileio.stdlogging" Type="boolean" Value="true"/></Config>`);
+  }
+  M.FS.mkdir("/work");
+  await new Promise((resolve) => {
+    M.onVmReady = resolve;
+    M.ccall("initVm", "", [], []);
+    if (["release", "nomes", "contagem", "semjs", "b0", "b1", "b1-contagem", "b2", "b2-nomes"].includes(build)) resolve();
+  });
+  const disc = q.get("disc");
+  if (disc) {
+    const url = `/jogo/${disc}`;
+    const size = Number((await fetch(url, { method: "HEAD" })).headers.get("Content-Length"));
+    let done = false;
+    window.discReads = 0;
+    window.discBytes = 0;
+    M.discImageDevice = {
+      getFileSize: () => size,
+      isDone: () => done,
+      read(address, offset, length) {
+        done = false;
+        window.discReads++;
+        window.discBytes += length;
+        const load = () => fetch(url, { headers: { Range: `bytes=${offset}-${offset + length - 1}` } }).then((r) => r.arrayBuffer()).then((b) => { M.HEAPU8.set(new Uint8Array(b), address); done = true; }, () => { window.discRetries = (window.discRetries ?? 0) + 1; setTimeout(load, 50); });
+        load();
+      },
+    };
+  } else {
+    const bytes = new Uint8Array(await (await fetch(`/elf/${elf}.elf`)).arrayBuffer());
+    M.FS.writeFile(`/work/${elf}.elf`, bytes);
+  }
+  const captures = (q.get("capture") ?? "").split(",").filter(Boolean).map(Number);
+  captures.forEach((n) => M.requestCapture(n));
+  window.capture = (n) => {
+    const px = M.getCapture(n);
+    if (!px) return null;
+    let s = "";
+    for (let i = 0; i < px.length; i += 32768) s += String.fromCharCode(...px.subarray(i, i + 32768));
+    return btoa(s);
+  };
+  if (q.get("vu1") === "0") M.setVu1Threaded?.(false);
+  if (q.get("blocos")) M.loadBlocks(new Uint8Array(await (await fetch(`/jogo/${q.get("blocos")}`)).arrayBuffer()));
+  window.saveBlocks = async (name) => {
+    const bytes = M.takeNewBlocks();
+    await fetch(`/salvar/${name}`, { method: "POST", body: bytes });
+    return bytes.length;
+  };
+  window.t0 = performance.now();
+  if (disc) M.bootDiscImage(disc);
+  else M.bootElf(`/work/${elf}.elf`);
+  window.state = "running";
+  let last = performance.now();
+  if (M.presentFrame) {
+    const present = M.presentFrame;
+    M.presentFrame = (...frame) => { window.presented++; present(...frame); };
+  }
+  let lastFrames = M.getFrames();
+  setInterval(() => {
+    const now = performance.now();
+    const frames = M.getFrames();
+    window.samples.push({ t: (now - window.t0) / 1000, fps: (frames - lastFrames) * 1000 / (now - last) });
+    last = now;
+    lastFrames = frames;
+  }, 1000);
+  window.timeFrames = (skip, count) => new Promise((resolve) => {
+    const first = M.getFrames() + skip;
+    let start;
+    const timer = setInterval(() => {
+      const frames = M.getFrames();
+      if (!start && frames >= first) start = { at: performance.now(), frames };
+      if (!start || frames < start.frames + count) return;
+      clearInterval(timer);
+      resolve((frames - start.frames) * 1000 / (performance.now() - start.at));
+    }, 2);
+  });
+  const find = (d) => {
+    for (const n of M.FS.readdir(d)) {
+      if (n === "." || n === ".." || ["/proc", "/dev"].includes(d + n)) continue;
+      const p = d + n;
+      if (n === "ps2_stdout.txt") return p;
+      if (M.FS.isDir(M.FS.stat(p).mode)) { const r = find(p + "/"); if (r) return r; }
+    }
+  };
+  const stateResult = (action) => new Promise((resolve) => { M.onStateResult = resolve; action(); });
+  window.saveState = async (name) => {
+    if (!await stateResult(() => M.saveState("/work/estado.zip"))) return "falhou";
+    const bytes = M.FS.readFile("/work/estado.zip");
+    await fetch(`/salvar/${name}`, { method: "POST", body: bytes });
+    return bytes.length;
+  };
+  window.loadState = async (name) => {
+    M.FS.writeFile("/work/estado.zip", new Uint8Array(await (await fetch(`/jogo/${name}`)).arrayBuffer()));
+    return stateResult(() => M.loadState("/work/estado.zip"));
+  };
+  window.phases = [];
+  let total = 0;
+  let file;
+  let seen = 0;
+  window.ps2stdout = () => {
+    file ??= find("/");
+    return file ? new TextDecoder().decode(M.FS.readFile(file)) : "";
+  };
+  let size = 0;
+  setInterval(() => {
+    file ??= find("/");
+    if (!file || M.FS.stat(file).size === size) return;
+    size = M.FS.stat(file).size;
+    const calls = M._jitterCallCount && Array.from({ length: 24 }, (_, i) => M._jitterCallCount(i) >>> 0);
+    const lines = window.ps2stdout().split("\n").slice(0, -1);
+    for (; seen < lines.length; seen++) window.phases.push({ t: performance.now() - window.t0, line: lines[seen], calls });
+  }, 4);
+} catch (e) {
+  window.state = "error " + (e?.stack ?? e);
+}
+</script></body></html>

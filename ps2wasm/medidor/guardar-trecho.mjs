@@ -1,0 +1,17 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { openPlay, root, sleep } from "./chrome.mjs";
+const [build, from, secs, name] = process.argv.slice(2);
+const sha = crypto.createHash("sha256").update(fs.readFileSync(path.join(root, "builds", build, "Play.wasm"))).digest("hex").slice(0, 16);
+const p = await openPlay({ build, disc: "nfsmw.iso", unlimited: "0", vu1: "1", blocos: `blocos-${sha}.bin` });
+await sleep(8000);
+await p.ev(`window.loadState("${from}.zip")`);
+await p.ev("M.setEeSlowdownWhenLate(true); M.setMinDrawInterval(2)");
+await p.ev(`document.getElementById("outputCanvas").focus()`);
+await p.ev(fs.readFileSync(path.join(root, "medidor", "piloto.js"), "utf8"));
+await sleep(secs * 1000);
+await p.ev("window.piloto.stop()");
+console.log(name, await p.ev(`window.saveState("${name}.zip")`));
+fs.writeFileSync(path.join(root, "out", `${name}.jpg`), Buffer.from((await p.send("Page.captureScreenshot", { format: "jpeg", quality: 85 }, p.sessionId)).data, "base64"));
+await p.close();

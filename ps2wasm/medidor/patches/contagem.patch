@@ -1,0 +1,49 @@
+--- a/src/Jitter_CodeGen_Wasm.cpp
++++ b/src/Jitter_CodeGen_Wasm.cpp
+@@ -169,6 +169,14 @@
+ 
+ std::map<uintptr_t, CWasmFunctionRegistry::WASM_FUNCTION_INFO> CWasmFunctionRegistry::m_functions;
+ 
++static uint32 g_callCounts[64] = {};
++static std::map<uintptr_t, uint32> g_callCountIndices;
++
++extern "C" __attribute__((used, visibility("default"), export_name("jitterCallCount"))) uint32 jitterCallCount(uint32 index)
++{
++	return g_callCounts[index];
++}
++
+ void CWasmFunctionRegistry::RegisterFunction(uintptr_t functionPtr, const char* functionSig)
+ {
+ 	{
+@@ -178,6 +186,7 @@
+ 	WASM_FUNCTION_INFO functionInfo;
+ 	functionInfo.id = static_cast<int32>(functionPtr);
+ 	functionInfo.signature = functionSig;
++	g_callCountIndices.insert(std::make_pair(functionPtr, static_cast<uint32>(g_callCountIndices.size())));
+ 	m_functions.insert(std::make_pair(functionPtr, functionInfo));
+ }
+ 
+@@ -1087,6 +1096,23 @@
+ 	assert(sigIdxIterator != std::end(m_signatures));
+ 	auto sigIdx = sigIdxIterator->second;
+ 
++	{
++		auto counterAddress = static_cast<int32>(reinterpret_cast<uintptr_t>(&g_callCounts[g_callCountIndices[src1->m_valueLow]]));
++		m_functionStream.Write8(Wasm::INST_I32_CONST);
++		CWasmModuleBuilder::WriteSLeb128(m_functionStream, counterAddress);
++		m_functionStream.Write8(Wasm::INST_I32_CONST);
++		CWasmModuleBuilder::WriteSLeb128(m_functionStream, counterAddress);
++		m_functionStream.Write8(Wasm::INST_I32_LOAD);
++		m_functionStream.Write8(0x02);
++		m_functionStream.Write8(0x00);
++		m_functionStream.Write8(Wasm::INST_I32_CONST);
++		CWasmModuleBuilder::WriteSLeb128(m_functionStream, 1);
++		m_functionStream.Write8(Wasm::INST_I32_ADD);
++		m_functionStream.Write8(Wasm::INST_I32_STORE);
++		m_functionStream.Write8(0x02);
++		m_functionStream.Write8(0x00);
++	}
++
+ 	m_functionStream.Write8(Wasm::INST_I32_CONST);
+ 	CWasmModuleBuilder::WriteSLeb128(m_functionStream, fctInfo->id);
+ 

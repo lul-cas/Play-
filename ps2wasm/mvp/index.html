@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PS2 no navegador</title>
+<style>
+  :root { color-scheme: dark; --fundo: #14161a; --painel: #1e2126; --linha: #343941; --texto: #e6e8eb; --fraco: #9aa2ad; --acao: #e0a13a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--fundo); color: var(--texto); font: 15px/1.5 system-ui, sans-serif; display: grid; justify-content: center; align-content: start; gap: 12px; padding: 16px; }
+  main { width: clamp(320px, calc((100vh - 104px) * 4 / 3), calc(100vw - 32px)); display: grid; gap: 12px; }
+  #tela { position: relative; background: #000; aspect-ratio: 4 / 3; }
+  canvas { width: 100%; height: 100%; object-fit: contain; display: block; outline: none; }
+  #inicio { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; }
+  #inicio p { margin: 0; color: var(--fraco); max-width: 44ch; }
+  #barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  #medida { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--fraco); }
+  button, select, label.botao { font: inherit; color: var(--texto); background: var(--painel); border: 1px solid var(--linha); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  label.botao { background: var(--acao); border-color: var(--acao); color: #1a1204; font-weight: 600; padding: 10px 18px; }
+  button:disabled, select:disabled { opacity: 0.45; cursor: default; }
+  :focus-visible, label.botao:focus-within { outline: 2px solid var(--acao); outline-offset: 2px; }
+  input[type="file"] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  #aviso { min-height: 1.5em; margin: 0; color: var(--fraco); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 5px 12px 5px 0; border-bottom: 1px solid var(--linha); font-weight: 400; }
+  th { color: var(--fraco); }
+  kbd { font: inherit; font-size: 13px; border: 1px solid var(--linha); border-radius: 4px; padding: 1px 6px; background: var(--painel); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div id="tela">
+    <canvas id="outputCanvas" width="640" height="480" tabindex="0" aria-label="Tela do jogo"></canvas>
+    <div id="inicio">
+      <label class="botao">Escolher a imagem do jogo<input id="arquivo" type="file" accept=".iso,.cso,.chd,.isz"></label>
+      <p>O arquivo é lido direto do seu disco e não sai deste computador. Formatos: ISO, CSO, CHD e ISZ.</p>
+      <p>Para jogar com controle, ligue-o e aperte qualquer botão dele.</p>
+    </div>
+  </div>
+  <div id="barra">
+    <label>Processador do PS2
+      <select id="escala" disabled>
+        <option value="1" selected>inteiro</option>
+        <option value="2">1/2</option>
+        <option value="3">1/3</option>
+        <option value="4">1/4</option>
+      </select>
+    </label>
+    <label>Quadros por segundo
+      <select id="ritmo" disabled>
+        <option value="2" selected>30 fixos</option>
+        <option value="0">sem trava</option>
+      </select>
+    </label>
+    <button id="salvar" disabled>Salvar estado</button>
+    <button id="carregar" disabled>Carregar estado</button>
+    <button id="cheia" disabled>Tela cheia</button>
+    <span id="medida"></span>
+  </div>
+  <p id="aviso" role="status"></p>
+  <table>
+    <tr><th scope="col">Tecla</th><th scope="col">Controle</th><th scope="col">Botão do PS2</th><th scope="col">No Most Wanted</th></tr>
+    <tr><td><kbd>setas</kbd></td><td>Direcional</td><td>Direcional</td><td>Dirigir</td></tr>
+    <tr><td><kbd>Z</kbd></td><td><kbd>A</kbd></td><td>X</td><td>Acelerar</td></tr>
+    <tr><td><kbd>A</kbd></td><td><kbd>X</kbd></td><td>Quadrado</td><td>Frear e dar ré</td></tr>
+    <tr><td><kbd>1</kbd></td><td><kbd>LB</kbd></td><td>L1</td><td>Nitro</td></tr>
+    <tr><td><kbd>8</kbd></td><td><kbd>RB</kbd></td><td>R1</td><td>Freio de mão</td></tr>
+    <tr><td><kbd>X</kbd></td><td><kbd>B</kbd></td><td>Círculo</td><td>Speedbreaker</td></tr>
+    <tr><td><kbd>S</kbd></td><td><kbd>Y</kbd></td><td>Triângulo</td><td>Olhar para trás</td></tr>
+    <tr><td><kbd>2</kbd></td><td><kbd>LT</kbd></td><td>L2</td><td>Reduzir marcha</td></tr>
+    <tr><td><kbd>9</kbd></td><td><kbd>RT</kbd></td><td>R2</td><td>Subir marcha</td></tr>
+    <tr><td><kbd>Backspace</kbd></td><td><kbd>Back</kbd></td><td>Select</td><td>Recolocar o carro na pista</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td><kbd>Start</kbd></td><td>Start</td><td>Pausar</td></tr>
+    <tr><td><kbd>3 e 0</kbd></td><td>Apertar os analógicos</td><td>L3 e R3</td><td>—</td></tr>
+    <tr><td><kbd>T F G H e I J K L</kbd></td><td>Analógicos</td><td>Analógicos</td><td>Dirigir e acelerar</td></tr>
+  </table>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const canvas = $("outputCanvas");
+const statePath = "/work/estado.zip";
+const tell = (text) => ($("aviso").textContent = text);
+
+const openBlocks = async () => {
+  const build = await crypto.subtle.digest("SHA-256", await (await fetch("./Play.wasm")).arrayBuffer());
+  const name = `blocos-${[...new Uint8Array(build)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+  for (const other of await indexedDB.databases()) {
+    if (other.name.startsWith("blocos-") && other.name !== name) indexedDB.deleteDatabase(other.name);
+  }
+  const finish = (request) => new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const opening = indexedDB.open(name);
+  opening.onupgradeneeded = () => opening.result.createObjectStore("partes", { autoIncrement: true });
+  const database = await finish(opening);
+  const parts = (mode) => database.transaction("partes", mode).objectStore("partes");
+  const add = (bytes) => finish(parts("readwrite").add(bytes));
+  let saved = await finish(parts("readonly").getAll());
+  if (!saved.length) {
+    const seed = await fetch("./blocos.bin");
+    if (seed.ok) {
+      saved = [new Uint8Array(await seed.arrayBuffer())];
+      await add(saved[0]);
+    }
+  }
+  return { saved: new Uint8Array(await new Blob(saved).arrayBuffer()), add };
+};
+
+const gamepadButtons = [12, 13, 14, 15, 8, 9, 2, 3, 1, 0, 4, 6, 10, 5, 7, 11];
+const watchGamepad = (module) => {
+  const sent = [];
+  const poll = () => {
+    requestAnimationFrame(poll);
+    const gamepad = navigator.getGamepads().find((g) => g?.mapping === "standard");
+    const inputs = [
+      ...[0, 1, 2, 3].map((i) => Math.floor(((gamepad?.axes[i] ?? 0) + 1) * 127.5)),
+      ...gamepadButtons.map((i) => +(gamepad?.buttons[i]?.pressed ?? false)),
+    ];
+    inputs.forEach((value, i) => {
+      if (value !== sent[i]) module.setGamepadInput(i, (sent[i] = value));
+    });
+  };
+  poll();
+};
+addEventListener("gamepadconnected", ({ gamepad }) => tell(gamepad.mapping === "standard"
+  ? `Controle conectado: ${gamepad.id}`
+  : `O navegador não reconhece os botões deste controle: ${gamepad.id}. Se ele tiver um modo Xbox (XInput), use esse modo.`));
+addEventListener("gamepaddisconnected", () => tell("Controle desconectado."));
+
+const start = async () => {
+  if (!crossOriginIsolated) throw new Error("A página precisa ser aberta pelo servidor.mjs, em http://localhost.");
+  const Play = (await import("./Play.js")).default;
+  const module = await Play({ mainScriptUrlOrBlob: new URL("Play.js", location.href).href });
+  module.FS.mkdir("/work");
+  const opening = openBlocks().catch(() => null);
+  await new Promise((resolve) => {
+    module.onVmReady = resolve;
+    module.ccall("initVm", "", [], []);
+  });
+  const blocks = await opening;
+  if (blocks) {
+    module.loadBlocks(blocks.saved);
+    setInterval(() => {
+      const fresh = module.takeNewBlocks();
+      if (fresh.length) blocks.add(fresh).catch(() => {});
+    }, 3000);
+  }
+  watchGamepad(module);
+  return module;
+};
+const ready = start();
+ready.catch((e) => tell(`Não consegui iniciar o emulador: ${e.message}`));
+
+const applySettings = (module) => {
+  module.setEeFrequencyScale(1, +$("escala").value);
+  module.setMinDrawInterval(+$("ritmo").value);
+};
+
+const boot = async (file) => {
+  $("inicio").hidden = true;
+  tell(`Iniciando ${file.name}. A primeira carga leva alguns segundos.`);
+  const module = await ready;
+  let done = false;
+  module.discImageDevice = {
+    getFileSize: () => file.size,
+    isDone: () => done,
+    read(address, offset, size) {
+      done = false;
+      file.slice(offset, offset + size).arrayBuffer().then((data) => {
+        module.HEAPU8.set(new Uint8Array(data), address);
+        done = true;
+      }, () => tell("Não consegui ler o arquivo do jogo. Recarregue a página e escolha-o de novo."));
+    },
+  };
+  let shown = 0;
+  const present = module.presentFrame;
+  module.presentFrame = (...frame) => {
+    shown++;
+    present(...frame);
+  };
+  module.setEeSlowdownWhenLate(true);
+  applySettings(module);
+  module.bootDiscImage(file.name);
+  canvas.focus();
+
+  const slot = `${file.name}.estado.zip`;
+  const storage = await navigator.storage.getDirectory();
+  const runState = (action) => new Promise((resolve) => {
+    module.onStateResult = resolve;
+    action(statePath);
+  });
+  const withButtons = (action) => async () => {
+    $("salvar").disabled = $("carregar").disabled = true;
+    await action().catch((e) => tell(e.message));
+    $("salvar").disabled = false;
+    $("carregar").disabled = !(await hasState());
+    canvas.focus();
+  };
+  const hasState = () => storage.getFileHandle(slot).then(() => true, () => false);
+  $("salvar").onclick = withButtons(async () => {
+    if (!await runState(module.saveState)) throw new Error("O estado não foi salvo.");
+    const writer = await (await storage.getFileHandle(slot, { create: true })).createWritable();
+    await writer.write(module.FS.readFile(statePath));
+    await writer.close();
+    tell("Estado salvo neste navegador.");
+  });
+  $("carregar").onclick = withButtons(async () => {
+    const saved = await (await storage.getFileHandle(slot)).getFile();
+    module.FS.writeFile(statePath, new Uint8Array(await saved.arrayBuffer()));
+    if (!await runState(module.loadState)) throw new Error("O estado não pôde ser carregado.");
+    tell("Estado carregado.");
+  });
+  $("escala").onchange = $("ritmo").onchange = () => {
+    applySettings(module);
+    canvas.focus();
+  };
+  $("cheia").onclick = async () => {
+    await canvas.requestFullscreen();
+    canvas.focus();
+  };
+  for (const id of ["escala", "ritmo", "salvar", "cheia"]) $(id).disabled = false;
+  $("carregar").disabled = !(await hasState());
+  canvas.onclick = () => canvas.focus();
+
+  let frames = 0;
+  let at = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    const total = module.getFrames();
+    if (total && !frames) tell("");
+    $("medida").textContent = `${Math.round(shown * 1000 / (now - at))} quadros/s, ${Math.round((total - frames) * 100000 / (now - at) / 60)}% da velocidade`;
+    shown = 0;
+    frames = total;
+    at = now;
+  }, 1000);
+};
+$("arquivo").onchange = (e) => e.target.files[0] && boot(e.target.files[0]);
+</script>
+</body>
+</html>

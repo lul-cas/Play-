@@ -1,0 +1,22 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { openPlay, root, sleep } from "./chrome.mjs";
+const [build, state = "pista-a"] = process.argv.slice(2);
+const ranges = [[0x100000, 0x4be880], [0x5a6b68, 0x5a8520]];
+const sha = crypto.createHash("sha256").update(fs.readFileSync(path.join(root, "builds", build, "Play.wasm"))).digest("hex").slice(0, 16);
+const store = path.join(root, "jogo", `blocos-${sha}.bin`);
+const p = await openPlay({ build, disc: "nfsmw.iso", unlimited: "0", vu1: "1", blocos: fs.existsSync(store) ? path.basename(store) : "" });
+await sleep(8000);
+await p.ev(`window.loadState("${state}.zip")`);
+await sleep(3000);
+const begin = Date.now();
+for (const [a, b] of ranges) await p.ev(`M.cacheBlocks(${a}, ${b})`);
+while ((await p.ev(`window.logs.filter((l) => l.includes("Cached blocks")).length`)) < ranges.length) { if (Date.now() - begin > 400000) throw new Error("demorou demais"); await sleep(500); }
+console.log("geracao:", ((Date.now() - begin) / 1000).toFixed(1), "s");
+const size = await p.ev(`window.saveBlocks("blocos-varridos.bin")`);
+const fresh = path.join(root, "jogo", "blocos-varridos.bin");
+fs.appendFileSync(store, fs.readFileSync(fresh));
+fs.rmSync(fresh);
+console.log("novos:", size, "bytes; total:", fs.statSync(store).size);
+await p.close();
