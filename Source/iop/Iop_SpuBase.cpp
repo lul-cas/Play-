@@ -1475,8 +1475,7 @@ void CSpuBase::CSampleReader::UnpackSamples(int16* dst)
 		m_endFlag = true;
 		m_nextSampleAddr = m_repeatAddr;
 
-		//If flags is in { 0x01, 0x05, 0x07 }, mute channel (Xenogears requires that)
-		if(flags != 0x03)
+		if((flags & 0x02) == 0)
 		{
 			m_done = true;
 		}

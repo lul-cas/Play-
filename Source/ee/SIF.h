@@ -21,6 +21,7 @@ public:
 	void Reset();
 
 	void CountTicks(uint32);
+	void SetPacketDelay(uint32);
 	void MarkPacketProcessed();
 
 	void RegisterModule(uint32, CSifModule*);
@@ -109,6 +110,8 @@ private:
 
 	PacketQueue m_packetQueue;
 	bool m_packetProcessed;
+	int32 m_packetDelay = 0;
+	int32 m_packetDelayTicks = 0;
 
 	CallReplyMap m_callReplies;
 	BindReplyMap m_bindReplies;

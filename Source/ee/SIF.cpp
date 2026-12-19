@@ -82,6 +82,8 @@ void CSIF::Reset()
 
 	m_packetQueue.clear();
 	m_packetProcessed = true;
+	m_packetDelay = 0;
+	m_packetDelayTicks = 0;
 
 	m_callReplies.clear();
 	m_bindReplies.clear();
@@ -249,6 +251,10 @@ void CSIF::SendPacket(const void* packet, uint32 size)
 
 void CSIF::SendPacketToAddress(const void* packet, uint32 size, uint32 dstAddr)
 {
+	if(m_packetQueue.empty())
+	{
+		m_packetDelayTicks = m_packetDelay;
+	}
 	m_packetQueue.insert(m_packetQueue.end(),
 	                     reinterpret_cast<const uint8*>(&size),
 	                     reinterpret_cast<const uint8*>(&size) + 4);
@@ -264,6 +270,12 @@ void CSIF::CountTicks(uint32 ticks)
 {
 	CheckPendingBindRequests(ticks);
 
+	if(m_packetDelayTicks > 0)
+	{
+		m_packetDelayTicks -= ticks;
+		return;
+	}
+
 	if(m_packetProcessed && !m_packetQueue.empty())
 	{
 		assert(m_packetQueue.size() > 8);
@@ -272,7 +284,13 @@ void CSIF::CountTicks(uint32 ticks)
 		SendDMA(&m_packetQueue[8], dstAddr, size);
 		m_packetQueue.erase(m_packetQueue.begin(), m_packetQueue.begin() + 8 + size);
 		m_packetProcessed = false;
+		m_packetDelayTicks = m_packetDelay;
 	}
+}
+
+void CSIF::SetPacketDelay(uint32 packetDelay)
+{
+	m_packetDelay = packetDelay;
 }
 
 void CSIF::MarkPacketProcessed()

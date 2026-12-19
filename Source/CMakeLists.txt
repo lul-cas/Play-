@@ -582,6 +582,9 @@ target_include_directories(PlayCore
 		${CMAKE_CURRENT_SOURCE_DIR}/../deps/CodeGen/include
 )
 target_compile_definitions(PlayCore PUBLIC ${DEFINITIONS_LIST})
+if(MSVC)
+	target_link_options(PlayCore INTERFACE /OPT:NOICF)
+endif()
 
 if(TARGET_PLATFORM_WIN32)
 	add_precompiled_header(PlayCore Pch.h FORCEINCLUDE SOURCE_CXX Pch.cpp)

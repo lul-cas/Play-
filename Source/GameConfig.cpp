@@ -206,6 +206,21 @@ void CGameConfig::ApplyGameConfig(CPS2VM& virtualMachine)
 
 		vu1Executor->SetBlockNoClamping(std::move(blockNoClamping));
 
+		if(auto sifPacketDelay = gameConfigNode->Select("SifPacketDelay"))
+		{
+			const char* ticksString = sifPacketDelay->GetAttribute("Ticks");
+			uint32 ticks = 0;
+			if(ticksString && (sscanf(ticksString, "%u", &ticks) == 1))
+			{
+				virtualMachine.m_ee->m_sif.SetPacketDelay(ticks);
+			}
+		}
+
+		if(gameConfigNode->Select("NoEeSlowdownWhenLate"))
+		{
+			virtualMachine.SetEeSlowdownWhenLate(false);
+		}
+
 		break;
 	}
 }

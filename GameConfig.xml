@@ -112,6 +112,11 @@
 	<GameConfig Executable="SLUS_216.15;1" Title="Wild Arms 5">
 		<IdleLoopBlock Address="0x001324D8" />
 	</GameConfig>
+	<GameConfig Executable="SLUS_216.72;1" Title="Guitar Hero III: Legends of Rock">
+		<BlockFpUseAccurateAddSub Address="0x002904F8" Description="Fixes hang when a sustained note shows up in the center lane." />
+		<SifPacketDelay Ticks="5000" Description="The game sends a file read before handling the reply to the open. Instant IOP replies arrive in the middle of it and the game waits forever." />
+		<NoEeSlowdownWhenLate Description="The game expects slow IOP replies while loading. Slowing only the EE makes them arrive too early." />
+	</GameConfig>
 	<GameConfig Executable="SLUS_216.91;1" Title="Swashbucklers: Blue vs. Grey">
 		<IdleLoopBlock Address="0x0022FC70" />
 	</GameConfig>
