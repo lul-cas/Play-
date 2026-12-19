@@ -15,7 +15,7 @@ const commands = {
   async down(code) { await event("keydown", code); return "ok"; },
   async up(code) { await event("keyup", code); return "ok"; },
   async shot(name) {
-    const { data } = await send("Page.captureScreenshot", { format: "jpeg", quality: 85, clip: { x: 0, y: 0, width: 640, height: 480, scale: 1 } }, sessionId);
+    const { data } = await send("Page.captureScreenshot", { format: "jpeg", quality: 85, clip: { x: 0, y: 0, width: 854, height: 480, scale: 1 } }, sessionId);
     const file = path.join(dir, `${name ?? String(count++).padStart(4, "0")}.jpg`);
     fs.writeFileSync(file, Buffer.from(data, "base64"));
     return file;

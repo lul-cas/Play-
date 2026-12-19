@@ -29,7 +29,7 @@ while (Date.now() - start < secs * 1000) {
   await key("keyup", side);
   await sleep(700);
   if ((Date.now() - start) / 1000 >= shot * secs / 12) {
-    const { data } = await p.send("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: 0, y: 0, width: 640, height: 480, scale: 1 } }, p.sessionId);
+    const { data } = await p.send("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: 0, y: 0, width: 854, height: 480, scale: 1 } }, p.sessionId);
     fs.writeFileSync(path.join(dir, `${String(shot++).padStart(2, "0")}.jpg`), Buffer.from(data, "base64"));
   }
   const n = await p.ev("window.presented");

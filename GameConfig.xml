@@ -96,6 +96,12 @@
 	<GameConfig Executable="SLUS_213.06;1" Title="Ghost Rider">
 		<IdleLoopBlock Address="0x002F43E8" />
 	</GameConfig>
+	<GameConfig Executable="SLUS_213.51;1" Title="Need for Speed: Most Wanted">
+		<Patch Address="0x0026D9F8" Value="0x24020001" WidescreenOnly="true" Description="Turn on the widescreen option of the game by default." />
+		<Patch Address="0x0026DA04" Value="0xAC800008" WidescreenOnly="true" Description="Turn on the widescreen option of the game by default." />
+		<Patch Address="0x0026DA08" Value="0x03E00008" WidescreenOnly="true" Description="Turn on the widescreen option of the game by default." />
+		<Patch Address="0x0026DA0C" Value="0xAC82000C" WidescreenOnly="true" Description="Turn on the widescreen option of the game by default." />
+	</GameConfig>
 	<GameConfig Executable="SLUS_213.86;1" Title="Tales of the Abyss">
 		<BlockFpRoundingMode Address="0x002921B4" Mode="NEAREST" Description="Fixes collision issues." />
 		<IdleLoopBlock Address="0x001A4508" />

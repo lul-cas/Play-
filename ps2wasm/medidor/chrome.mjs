@@ -34,7 +34,7 @@ export async function openPlay(query, { flags = [], url, script } = {}) {
   const userDir = fs.mkdtempSync(path.join(root, "chrome-"));
   const chrome = spawn(process.env.NAVEGADOR ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${userDir}`, "--no-first-run", "--no-default-browser-check",
-    ...(url ? [] : ["--autoplay-policy=no-user-gesture-required"]), "--mute-audio", "--window-size=800,600", "--disable-background-timer-throttling",
+    ...(url ? [] : ["--autoplay-policy=no-user-gesture-required"]), "--mute-audio", "--window-size=1280,800", "--disable-background-timer-throttling",
     ...flags, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const wsUrl = await new Promise((r) => { let b = ""; chrome.stderr.on("data", (d) => { b += d; const m = b.match(/ws:\/\/\S+/); if (m) r(m[0]); }); });
   const ws = new WebSocket(wsUrl);

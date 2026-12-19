@@ -23,7 +23,7 @@ while (now() < secs) {
     if (k.down && !k.up && now() >= k.t + k.hold) { k.up = true; await key("keyup", k.code); }
   }
   if (now() >= shot) {
-    const { data } = await send("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: 0, y: 0, width: 640, height: 480, scale: 1 } }, sessionId);
+    const { data } = await send("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: 0, y: 0, width: 854, height: 480, scale: 1 } }, sessionId);
     fs.writeFileSync(path.join(dir, `${String(Math.round(shot)).padStart(4, "0")}.jpg`), Buffer.from(data, "base64"));
     const s = await ev(`JSON.stringify({fps: window.samples.slice(-${every}).map(x=>+x.fps.toFixed(1)), reads: window.discReads, bytes: window.discBytes})`);
     const logs = JSON.parse(await ev(`JSON.stringify(window.logs.slice(${seenLogs}).map(l=>String(l).slice(0,300)))`));

@@ -7,6 +7,7 @@
 #ifdef __ANDROID__
 #include "android/AssetStream.h"
 #endif
+#include "AppConfig.h"
 #include "Log.h"
 #include "PS2VM.h"
 #include "ee/EeExecutor.h"
@@ -70,6 +71,7 @@ void CGameConfig::ApplyGameConfig(CPS2VM& virtualMachine)
 	virtualMachine.m_ee->CallVu1([]() {});
 	auto vu1Executor = static_cast<CVuExecutor*>(virtualMachine.m_ee->m_vpu1->GetContext().m_executor.get());
 	auto eeRam = virtualMachine.m_ee->m_ram;
+	auto widescreenOutput = CAppConfig::GetInstance().GetPreferenceBoolean(PREF_CGSHANDLER_WIDESCREEN);
 
 	for(Framework::Xml::CFilteringNodeIterator itNode(gameConfigsNode, "GameConfig");
 	    !itNode.IsEnd(); itNode++)
@@ -93,6 +95,7 @@ void CGameConfig::ApplyGameConfig(CPS2VM& virtualMachine)
 
 			if(!addressString) continue;
 			if(!valueString) continue;
+			if(patch->GetAttribute("WidescreenOnly") && !widescreenOutput) continue;
 
 			uint32 value = 0, address = 0;
 			if(sscanf(addressString, "%x", &address) == 0) continue;

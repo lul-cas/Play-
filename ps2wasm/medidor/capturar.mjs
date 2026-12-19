@@ -6,7 +6,7 @@ import { openPlay, root, sleep } from "./chrome.mjs";
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, "").split("=")));
 const scenes = { bench: [60, 250, 450, 640, 760, 940, 1100, 1200], cube: [30, 120, 300], vu1: args.quadros ? args.quadros.split(",").map(Number) : [30, 120, 300] };
-const W = 640, H = 480;
+const W = 854, H = 480;
 
 function png(px) {
   const raw = Buffer.alloc(H * (W * 3 + 1));

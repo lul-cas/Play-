@@ -51,7 +51,7 @@ void initVideo()
 
 	CGSHandler::PRESENTATION_PARAMS presentationParams;
 	presentationParams.mode = CGSHandler::PRESENTATION_MODE_FIT;
-	presentationParams.windowWidth = 640;
+	presentationParams.windowWidth = 854;
 	presentationParams.windowHeight = 480;
 
 	auto gs = g_virtualMachine->GetGSHandler();
@@ -101,6 +101,7 @@ extern "C" void initVm()
 	startPresentation();
 
 	CAppConfig::GetInstance().RegisterPreferenceInteger(PREF_AUDIO_SPUBLOCKCOUNT, SPU_BLOCK_COUNT);
+	CAppConfig::GetInstance().RegisterPreferenceBoolean(PREF_CGSHANDLER_WIDESCREEN, true);
 	g_virtualMachine = new CPs2VmJs();
 	g_virtualMachine->Initialize();
 

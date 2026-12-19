@@ -16,6 +16,8 @@ node mvp/servidor.mjs
 
 Open http://localhost:8080 and choose your disc image (ISO, CSO, CHD or ISZ). The file is read from your disk and never leaves your computer. The page is in Portuguese and lists the keyboard and gamepad controls.
 
+The picture is 16:9. Most Wanted starts with its own widescreen mode turned on. Games without such a mode show a stretched 4:3 picture.
+
 There are no games, no BIOS and no files derived from them here. You don't need a BIOS, because Play! emulates it. Use a disc image of a game you own.
 
 ## Known limits

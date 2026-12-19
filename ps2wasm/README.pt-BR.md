@@ -16,6 +16,8 @@ node mvp/servidor.mjs
 
 Abra http://localhost:8080 e escolha a imagem do seu jogo (ISO, CSO, CHD ou ISZ). O arquivo é lido do disco e não sai do computador. As teclas e os botões do controle estão na própria página.
 
+A imagem sai em 16:9. No Most Wanted, o modo widescreen do próprio jogo já vem ligado. Em jogos sem esse modo, a imagem 4:3 aparece esticada.
+
 Este repositório não tem jogos, BIOS nem arquivos derivados deles. A BIOS não é necessária, porque o Play! a emula. Use a imagem de um jogo que seja seu.
 
 ## Limites conhecidos

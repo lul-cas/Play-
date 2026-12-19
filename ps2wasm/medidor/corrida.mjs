@@ -23,7 +23,7 @@ for (let r = 0; r < rounds; r++) for (const build of r % 2 ? [...builds].reverse
   const fps = await p.ev(`window.timeFrames(0, ${count})`);
   const after = await p.ev("[window.presented, performance.now()]");
   console.log(`   ${build}: ${fps.toFixed(1)} fps, ${((after[0] - before[0]) * 1000 / (after[1] - before[1])).toFixed(1)} quadros enviados por segundo`);
-  const { data } = await p.send("Page.captureScreenshot", { format: "jpeg", quality: 85, clip: { x: 0, y: 0, width: 640, height: 480, scale: 1 } }, p.sessionId);
+  const { data } = await p.send("Page.captureScreenshot", { format: "jpeg", quality: 85, clip: { x: 0, y: 0, width: 854, height: 480, scale: 1 } }, p.sessionId);
   fs.writeFileSync(path.join(dir, `${build}.jpg`), Buffer.from(data, "base64"));
   results[build].push(fps);
   if (args.perfil) {

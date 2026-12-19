@@ -13,8 +13,8 @@
   const state = { change: 0, angle: null, recoveries: 0, racing: false };
   window.piloto = state;
   const read = () => {
-    const sx = source.width / 640, sy = source.height / 480;
-    context.drawImage(source, 38 * sx, 313 * sy, 120 * sx, 120 * sy, 0, 0, 120, 120);
+    const sx = source.width / 854, sy = source.height / 480;
+    context.drawImage(source, 20 * sx, 319 * sy, 128 * sx, 128 * sy, 0, 0, 120, 120);
     const { data } = context.getImageData(0, 0, 120, 120);
     const route = new Uint8Array(120 * 120);
     for (let i = 0; i < route.length; i++) route[i] = Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) > 175 ? 1 : 0;

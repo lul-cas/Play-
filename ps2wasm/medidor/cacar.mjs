@@ -12,7 +12,7 @@ await sleep(4000);
 const key = (type, code) => p.ev(`document.getElementById("outputCanvas").dispatchEvent(new KeyboardEvent("${type}",{code:"${code}",key:"${code}",bubbles:true}))`);
 const press = async (code, hold = 300) => { await key("keydown", code); await sleep(hold); await key("keyup", code); };
 const shot = async (name) => {
-  const { data } = await p.send("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: 0, y: 0, width: 640, height: 480, scale: 1 } }, p.sessionId);
+  const { data } = await p.send("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: 0, y: 0, width: 854, height: 480, scale: 1 } }, p.sessionId);
   fs.writeFileSync(path.join(dir, `${name}.jpg`), Buffer.from(data, "base64"));
 };
 const picture = () => p.ev(`(() => { const c = new OffscreenCanvas(64, 48), x = c.getContext("2d"); x.drawImage(document.getElementById("outputCanvas"), 0, 0, 64, 48); return Array.from(x.getImageData(0, 0, 64, 48).data.filter((_, i) => i % 4 !== 3)).join(); })()`);

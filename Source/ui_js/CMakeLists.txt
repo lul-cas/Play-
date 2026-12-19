@@ -65,3 +65,7 @@ target_link_options(Play PRIVATE "-sPTHREAD_POOL_SIZE=3")
 target_link_options(Play PRIVATE "-sWASM_BIGINT")
 target_link_options(Play PRIVATE "-sENVIRONMENT=web,worker")
 target_link_options(Play PRIVATE "-sUSE_WEBGL2=1")
+
+set(GAMECONFIG_PATH ${CMAKE_CURRENT_SOURCE_DIR}/../../GameConfig.xml)
+target_link_options(Play PRIVATE "SHELL:--embed-file ${GAMECONFIG_PATH}@/usr/local/share/GameConfig.xml")
+set_target_properties(Play PROPERTIES LINK_DEPENDS ${GAMECONFIG_PATH})
