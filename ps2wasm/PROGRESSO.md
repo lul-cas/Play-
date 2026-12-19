@@ -5,8 +5,33 @@
 - **Como abrir:** `node mvp/servidor.mjs`, `http://localhost:8080`, escolher `jogo/nfsmw.iso`.
 - **Próximo passo:** B5 (VU1, VIF1 e GIF em thread própria). É o que falta para o menu, hoje a 50 a 59%. Antes dela, completar a B4 com a medição do critério.
 
-- **Meta em andamento desde 16/12/2026:** deixar o jogo fluido, com quadros e som estáveis. Build na página: `builds/p6` (a `p5` mais o controle). A anterior está em `mvp-anterior/`.
+- **Meta em andamento desde 16/12/2026:** deixar o jogo fluido, com quadros e som estáveis. Build na página: `builds/w5` (a `w2` com as correções do Guitar Hero III). A anterior está em `mvp-anterior/`.
 - **Próximo passo:** testar com uma pessoa jogando em pistas novas. Depois, se ainda faltar, baratear mais o código do EE (a pista C ainda cai a 22 quadros/s no pior segundo) e escrever os relatórios que faltam (B4, B5 e fluidez).
+
+## Guitar Hero III, 18/12/2026 (build `w5`)
+O `SLUS_216.72` parava na tela legal com a barra de carga, como na issue #962 do Play!, aberta desde 2021 ("stuck loading a screen before the menus"). Eram três causas, uma escondida atrás da outra:
+1. **Resposta do IOP cedo demais.** O jogo pede a abertura de um arquivo, marca a leitura e só depois soma o pedido na conta de pendentes. No Play! a resposta da abertura chegava no meio disso (603 ciclos), a leitura ficava registrada com tipo 0 e a espera em `0x11DAB0` não terminava. A opção nova `SifPacketDelay` do `GameConfig.xml` segura cada pacote do IOP para o EE por 5000 ciclos, só neste jogo. Ela substitui o ajuste em `0x120B84` da `w3`, que tratava um sintoma da mesma corrida.
+2. **Voz calada no bloco de silêncio.** O SPU2 só cala a voz quando o bloco tem a marca de fim sem a de repetição (bits 0 e 1). O Play! calava com qualquer marca de fim diferente de `0x03`. O streamer de áudio do jogo espera com a voz num bloco `0x07`; a voz calada fazia o streamer parar, e o filme de abertura esperava para sempre. Corrigido em `Iop_SpuBase.cpp`, para todos os jogos.
+3. **Soma arredondada em vez de truncada.** O jogo calcula o ângulo de cada pista por `atan2(início - fim, altura)`. No PS2 as somas truncam e a pista central fica com 0,00006 de diferença. O WebAssembly só arredonda para o mais próximo, a diferença virava 0, e com ângulo 0 o jogo desenha a cauda da nota sem a marca de DMA: a lista do VIF1 quebrava e a imagem congelava na primeira nota longa da pista central. `BlockFpUseAccurateAddSub`, que já existia, trunca a soma nesse bloco (`0x2904F8`).
+
+- A opção `NoEeSlowdownWhenLate` da `w3` continua: com a página atrasada, o EE rodava 16 vezes mais devagar e o IOP não, e as respostas voltavam a chegar cedo demais.
+- O item 3 só aparece no navegador. No nativo a soma trunca, mas um estado salvo na página leva o ângulo errado junto e congela nos dois.
+- A build nativa no Windows ganhou `/OPT:NOICF`: o MSVC juntava os dois trampolins vazios num endereço só, e a saída de salto de um bloco era ligada como a sequência (`fim + 4`).
+- Verificado na página, no Chrome e no Brave: filmes, criação do save, menu principal, Quickplay e "Slow Ride" até a tela "Song Failed" (ninguém tocou as notas; 21% e 22% da música). Antes a imagem congelava entre 25 e 33 s. Menus a 46 a 60 quadros/s, música a 52 a 87% da velocidade, filmes abaixo de 60%.
+- Verificado no som: `SpuTest` nativo, com a regra antiga e a nova, mais um teste das marcas 01, 03, 05 e 07. Só o resultado da 07 muda.
+- Most Wanted com a `w5` no Brave: menu, salvar, carregar, recarregar e 216 s de corrida a 30 quadros/s e 100%. Sem limitador, `w3` e `w5` empatam quando o arquivo de blocos é gerado do mesmo jeito (pista D 77,1 e 78,4; corrida 71,0 e 70,9 vblanks/s, 3 rodadas).
+- **Não resolvido:** a correção é parcial. No primeiro teste com uma pessoa jogando (19/12/2026), o jogo rodou com as texturas e o som defeituosos. Nos testes automáticos, as cores e texturas do palco e dos personagens saem corrompidas durante a música; notas, pista e menus saem certos. Os testes rodam sem som, por isso o defeito de som não apareceu neles. As duas causas não foram investigadas; a música abaixo de 100% da velocidade é uma suspeita para o som.
+- **Não verificado:** uma música tocada até o fim, o modo carreira, o controle de guitarra, e Xenogears no PsfPlayer, que a regra antiga de som citava.
+
+## Imagem em 16:9, 17/12/2026 (build `w2`)
+- A saída do emulador passou de 640x480 para 854x480, e a página ficou em 16:9. A preferência de widescreen do Play! vem ligada na versão web: o console emulado informa tela 16:9 e a imagem não é mais reduzida a 4:3.
+- O Most Wanted não liga o modo widescreen pela configuração do console; ele tem uma opção própria em Options > Video, desligada de fábrica. Um ajuste no `GameConfig.xml` troca o padrão para ligado: a função que preenche as opções de vídeo (`0x26D9F0` no `SLUS_213.51`) grava 1 no lugar de 0. O ajuste só vale com a saída em widescreen (atributo `WidescreenOnly`), para não mudar as outras plataformas.
+- A versão web não incluía o `GameConfig.xml`; agora ele vai embutido no `Play.wasm`, e os ajustes por jogo do Play! passam a valer no navegador.
+- **Estados salvos antes desta build abrem esticados**, porque a opção desligada fica gravada neles. Basta ligar Widescreen em Options > Video e salvar de novo.
+- As corridas salvas do medidor ganharam cópias com a opção ligada (`pista-a-larga.zip` e as outras), com um byte trocado na RAM (`0xAAFE54`). O piloto simulado lê o minimapa na posição do layout widescreen.
+- Custo: vazão 5% menor na mesma corrida (60,0 contra 63,4 vblanks/s, mediana de 5 rodadas). No regime travado em 30, pistas C e D, 2 rodadas alternadas, com e sem a opção: sem diferença numa rodada; na outra, 1,5 a 3 quadros/s a menos andando. Falhas de som iguais.
+- Verificado: partida do zero até a corrida em 16:9 sem mexer em opções; página de teste de ponta a ponta no Brave (carga, menu, salvar, carregar, recarregar, corrida, pausa).
+- As capturas de referência mudaram de tamanho e não batem mais com as da `b2`; a nova referência é `capturas/w2`.
 
 ## Repositório no GitHub, 17/12/2026
 - Um fork público, https://github.com/lul-cas/Play-. O trabalho fica na branch `ps2wasm`; `codegen` e `dependencies` guardam as versões alteradas dos dois submódulos. O `master` é igual ao do projeto original.
@@ -95,11 +120,12 @@ Trava de 30 fps ligada, EE inteiro, cache de blocos cheio, Ryzen 5 5600, RTX 306
 | `wasm-b5`, `wasm-cache`, `wasm-som`, `wasm-ritmo`, `wasm-gl`, `wasm-adiantado`, `wasm-desenhos`, `wasm-otimizar` | empilhados nesta ordem | `wasm-otimizar` sobre `wasm-cache` | VU1 em thread própria, cache de blocos, som, ritmo, fila de GL, aviso adiantado de fim de desenho, junção de desenhos, otimização antecipada dos blocos |
 
 | `wasm-ee` | sobre `wasm-otimizar` | sobre `wasm-otimizar` | código do EE mais barato, texturas por conteúdo, blocos gerados antes (`builds/p5`) |
-| `wasm-controle` | sobre `wasm-ee` | sem mudança (`wasm-ee`) | controle pela Gamepad API. **É a build da página** (`builds/p6`) |
-| `ps2wasm` | sobre `wasm-controle` | `codegen`, igual a `wasm-ee` | o que está no GitHub |
+| `wasm-controle` | sobre `wasm-ee` | sem mudança (`wasm-ee`) | controle pela Gamepad API (`builds/p6`) |
+| `ps2wasm` | sobre `wasm-controle` | `codegen`, igual a `wasm-ee` | o que está no GitHub, com a `w2` (16:9) e a `w5` (Guitar Hero III). **É a build da página** |
 
 ## Decisões
 - **16/12/2026, blocos gerados antes:** cada bloco depende só do endereço em que começa, então varrer o executável dá as mesmas chaves do cache. Feito por ferramenta, com a faixa de código deste jogo (`0x100000` a `0x4BE880` e `0x5A6B68` a `0x5A8520`). O arquivo deriva do jogo e não sai da máquina.
+- **19/12/2026, ordem de geração dos blocos:** primeiro `vazao.mjs <build> --aquecer=1`, que roda as corridas, e só depois `varrer-codigo.mjs <build>`. O emulador agrupa os blocos na ordem do arquivo, e as corridas deixam os mais usados juntos. Com a varredura antes, o mesmo `w3` perdeu 8 a 9% sem limitador (pista D de 83,9 para 77,1; corrida de 78,0 para 71,0 vblanks/s).
 - **16/12/2026, 30 fps fixos por padrão:** sem a trava a corrida faz 40 quadros/s, mas alternando intervalos de 1 e 2 vblanks (53% e 46%), o que aparece como tremor.
 - **16/12/2026, junção de desenhos:** o jogo desenha cada peça em até três passadas. A fila de GL junta passadas aditivas que comutam entre si e com o desenho opaco de mesma geometria: de 5.248 para 474 desenhos por quadro no menu.
 - **16/12/2026, otimização antecipada:** o V8 só otimiza uma função depois de muitas execuções, e o EE ficava sem folga. Uma thread auxiliar cria os mesmos módulos e dispara a otimização; o navegador compartilha o código entre threads quando o conteúdo é igual. Depende de comportamento interno do Chrome (medido na versão 159); se mudar, o jogo continua certo, só mais lento na largada.
